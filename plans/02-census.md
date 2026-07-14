@@ -1,3 +1,5 @@
+> **STATUS: EXECUTED 2026-07-14 — PR #2.**
+
 # Plan 2 — Census
 
 **Depends on Plan 1.** Read-only. No hooks, nothing to install.

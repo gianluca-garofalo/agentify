@@ -87,9 +87,24 @@ def cmd_suggest(_args) -> None:
     sys.exit(1)
 
 
-def cmd_memory(_args) -> None:
-    print("not implemented yet — see plans/06-memory.md")
-    sys.exit(1)
+def cmd_memory(args) -> None:
+    project_dir = getattr(args, "project_dir", None) or os.getcwd()
+    from agentify.memory.store import list_entries, ensure_dirs, rebuild_index
+    from agentify.memory.lint import lint
+
+    subcmd = getattr(args, "lint", None)
+    if subcmd == "lint":
+        errors = lint(project_dir, fix=getattr(args, "fix", False))
+        if errors:
+            for e in errors:
+                print(f"  - {e}")
+            sys.exit(2)
+        print("Memory is clean")
+    else:
+        ensure_dirs(project_dir)
+        rebuild_index(project_dir)
+        entries = list_entries(project_dir)
+        print(f"Memory: {len(entries)} entries")
 
 
 def cmd_list(_args) -> None:

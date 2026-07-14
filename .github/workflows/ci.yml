@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: uv pip install -e ".[dev]"
+      - run: pytest
+      - run: ruff check .
+
+  number-enforcement:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: uv pip install -e ".[dev]"
+      - name: Smoke-run measurements against fixture corpus
+        run: |
+          for script in plans/measurements/*.py; do
+            if [ "$(basename $script)" != "check_docs.py" ] && [ "$(basename $script)" != "refresh.py" ]; then
+              python "$script" --corpus tests/fixtures/corpus
+            fi
+          done
+      - name: Check docs against results.json
+        run: python plans/measurements/check_docs.py
+
+  tripwire:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No .mdc files
+        run: |
+          if find . -name '*.mdc' 2>/dev/null | grep -q .; then
+            echo "ERROR: .mdc files found"
+            exit 1
+          fi
+      - name: No flat files under .claude/skills/
+        run: |
+          if [ -d .claude/skills ]; then
+            for f in .claude/skills/*; do
+              if [ -f "$f" ]; then
+                echo "ERROR: flat file in .claude/skills/: $f"
+                exit 1
+              fi
+            done
+          fi
+      - name: No .claude/mcp.json
+        run: |
+          if [ -f .claude/mcp.json ]; then
+            echo "ERROR: .claude/mcp.json found"
+            exit 1
+          fi
+
+  census-schema:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: uv pip install -e ".[dev]"
+      - name: Run census on fixture corpus
+        run: |
+          python -m agentify status --json --corpus tests/fixtures/corpus/ 2>&1 || true

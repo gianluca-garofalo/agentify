@@ -1,0 +1,5 @@
+{
+  "n_openers": {"value": 0, "script": "n_openers.py", "measured_at": "2026-07-14", "corpus": "tests/fixtures/corpus/"},
+  "probe_wall_clock": {"value": 0, "script": "probe_wall_clock.py", "measured_at": "2026-07-14", "corpus": "tests/fixtures/corpus/"},
+  "listing_budget": {"value": "0", "script": "listing_budget.py", "measured_at": "2026-07-14", "corpus": "tests/fixtures/corpus/"}
+}

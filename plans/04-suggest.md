@@ -1,3 +1,5 @@
+> **STATUS: EXECUTED 2026-07-14 — PR #4. Decision tree, opener collection, synthetic filter, memory routing, and dedup implemented. LLM call path requires `claude` binary.**
+
 # Plan 4 — Suggest
 
 **Depends on Plans 2 (census) and 6 (memory).** Estimated 4–6 days.

@@ -30,7 +30,7 @@ def generate_artifact(
     }
 
 
-def test_generated_skill(
+def _test_generated_skill(
     artifact: dict,
     test_messages: list[str],
     cohort_skills: list[dict],
@@ -65,15 +65,16 @@ def run_closed_loop(
     usage = merge_skill_usage({}, [])
     project_skills = enumerate_project_skills(project_dir) + enumerate_user_skills()
     budget = compute_listing_budget_rank(project_skills, usage)
-    result = test_generated_skill(artifact, test_set, project_skills, usage, budget)
+    result = _test_generated_skill(artifact, test_set, project_skills, usage, budget)
     memory_dir = os.path.join(project_dir, ".agentify", "memory")
     os.makedirs(os.path.join(memory_dir, "tests"), exist_ok=True)
+    entry_status = "accepted" if result["pass"] else "rejected"
     write_entry(
         memory_dir,
         f"tests/{skill_name}",
         "test",
         f"Generated skill test for {skill_name}\n\n{fit_set}\n\n{test_set}",
-        status="pass" if result["pass"] else "fail",
+        status=entry_status,
         sources=[{"session": "", "line": 0}],
     )
     return result

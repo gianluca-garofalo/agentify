@@ -1,3 +1,5 @@
+> **STATUS: EXECUTED 2026-07-14 — PR #5.**
+
 # Plan 8 — Tests & CI
 
 **Depends on Plan 1.** Runs alongside everything.

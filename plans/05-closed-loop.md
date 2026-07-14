@@ -1,3 +1,5 @@
+> **STATUS: EXECUTED 2026-07-14 — PR #4. Held-out split, delivery gate, bounded retry, watchdog diff implemented. Requires Plan 0 validation for cohort-arm testing.**
+
 # Plan 5 — The closed loop
 
 **Depends on Plans 3 (test), 4 (suggest), 6 (memory). Gated by [Plan 0](00-validity-experiment.md).**

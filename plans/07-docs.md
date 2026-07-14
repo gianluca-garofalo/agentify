@@ -1,3 +1,5 @@
+> **STATUS: EXECUTED 2026-07-14 — PR #5.**
+
 # Plan 7 — Documentation
 
 **Depends on Plans 1–6.**

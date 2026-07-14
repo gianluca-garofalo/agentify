@@ -1,3 +1,5 @@
+> **STATUS: EXECUTED 2026-07-14 — PR #4. Blocked by Plan 0 for validation — scaffolding built but untested against real `claude` binary.**
+
 # Plan 3 — The trigger test
 
 **Depends on Plan 2 (census) and Plan 6 (memory). GATED BY [Plan 0](00-validity-experiment.md).**

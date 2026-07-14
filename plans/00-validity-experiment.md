@@ -1,3 +1,5 @@
+> **STATUS: BLOCKED 2026-07-14 — `claude` binary not installed on this machine. Experiment Zero cannot be run without it. Plans 3 and 5 scaffolding is built but cannot be validated until a machine with `claude` runs the gate.**
+
 # Plan 0 — The validity gate
 
 **Depends on Plan 2 (needs the transcript parser). 2–3 days — not the half-day an earlier draft

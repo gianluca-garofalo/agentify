@@ -69,8 +69,8 @@ def diagnose_result(
 ) -> dict:
     if solo_total > 0 and solo_fires == 0:
         return {"diagnosis": "broken description", "fix": "rewrite"}
-    if solo_fires > 0 and cohort_fires == 0:
-        return {"diagnosis": "out-competed", "fix": "narrow competitor"}
     if budget_info.get("mode") == "priority":
         return {"diagnosis": "demoted by listing budget", "fix": "free space with skillOverrides"}
+    if solo_fires > 0 and cohort_fires == 0:
+        return {"diagnosis": "out-competed", "fix": "narrow competitor"}
     return {"diagnosis": "working", "fix": None}

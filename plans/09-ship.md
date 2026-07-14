@@ -1,3 +1,5 @@
+> **STATUS: PARTIAL 2026-07-14 — Task 1 (history rewrite) and Task 5 (metadata) done. PyPI name unresolved; release blocked until PyPI name is settled.**
+
 # Plan 9 — Ship: git history, releases, and repo hygiene
 
 **Runs alongside everything — the commit discipline below applies from Plan 1's first commit.**

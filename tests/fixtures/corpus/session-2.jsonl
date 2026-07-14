@@ -1,0 +1,2 @@
+{"type": "user", "role": "user", "content": "run tests", "cwd": "/other/project", "timestamp": "2026-07-01T14:00:00Z"}
+{"type": "assistant", "role": "assistant", "content": "", "cwd": "/other/project", "timestamp": "2026-07-01T14:00:08Z", "attributionSkills": [{"skill": "run", "name": "run"}]}

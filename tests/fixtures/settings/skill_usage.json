@@ -1,0 +1,7 @@
+{
+  "skillUsage": {
+    "claude-devkit:commit": {"usageCount": 9, "lastUsedAt": "2026-07-14T12:00:00Z"},
+    "commit": {"usageCount": 7, "lastUsedAt": "2026-07-10T12:00:00Z"},
+    "check": {"usageCount": 1, "lastUsedAt": "2026-07-13T12:00:00Z"}
+  }
+}

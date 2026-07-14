@@ -1,0 +1,4 @@
+{"type": "user", "role": "user", "content": "commit my changes", "cwd": "/home/user/project", "timestamp": "2026-06-17T10:00:00Z"}
+{"type": "assistant", "role": "assistant", "content": "", "cwd": "/home/user/project", "timestamp": "2026-06-17T10:00:05Z", "attributionSkills": [{"skill": "commit", "name": "commit"}]}
+{"type": "user", "role": "user", "content": "ok", "cwd": "/home/user/project", "timestamp": "2026-06-17T10:01:00Z"}
+{"type": "assistant", "role": "assistant", "content": "", "cwd": "/home/user/project", "timestamp": "2026-06-17T10:01:10Z", "attributionSkills": [{"skill": "check", "name": "check"}]}

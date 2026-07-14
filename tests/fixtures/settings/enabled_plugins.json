@@ -1,0 +1,8 @@
+{
+  "enabledPlugins": {
+    "claude-devkit@claude-devkit": true
+  },
+  "skillOverrides": {
+    "commit": "user-invocable-only"
+  }
+}

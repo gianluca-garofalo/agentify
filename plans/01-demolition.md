@@ -1,3 +1,5 @@
+> **STATUS: EXECUTED 2026-07-14 — PR #1.**
+
 # Plan 1 — Demolition
 
 **Hard prerequisite.** Every claim here has been verified against Claude Code 2.1.202 and the

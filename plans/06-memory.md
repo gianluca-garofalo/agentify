@@ -1,3 +1,5 @@
+> **STATUS: EXECUTED 2026-07-14 — PR #3.**
+
 # Plan 6 — Memory
 
 **Depends on Plan 1.** Estimated 4–5 days. Build it early — everything downstream writes to it.

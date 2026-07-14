@@ -82,9 +82,22 @@ def cmd_test(_args) -> None:
     sys.exit(1)
 
 
-def cmd_suggest(_args) -> None:
-    print("not implemented yet — see plans/04-suggest.md")
-    sys.exit(1)
+def cmd_suggest(args) -> None:
+    project_dir = getattr(args, "project_dir", None) or os.getcwd()
+    corpus_root = getattr(args, "corpus", None) or os.path.expanduser(
+        "~/.claude/projects"
+    )
+    from agentify.suggest import suggest_main
+
+    result = suggest_main(
+        corpus_root, project_dir, json_output=getattr(args, "json", False)
+    )
+    if args.json:
+        import json
+        print(json.dumps(result, indent=2))
+    else:
+        print(f"Analysis: {result.get('openers_count', 0)} openers, "
+              f"{result.get('proposals_count', 0)} previous proposals")
 
 
 def cmd_memory(args) -> None:
@@ -122,9 +135,12 @@ def cmd_disable(_args) -> None:
     sys.exit(1)
 
 
-def cmd_pulse(_args) -> None:
-    print("not implemented yet — see ARCHITECTURE.md")
-    sys.exit(1)
+def cmd_pulse(args) -> None:
+    project_dir = getattr(args, "project_dir", None) or os.getcwd()
+    from agentify.pulse import run_pulse
+    msg = run_pulse(project_dir)
+    if msg:
+        print(msg)
 
 
 def main() -> None:

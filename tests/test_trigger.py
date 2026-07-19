@@ -55,3 +55,15 @@ def test_diagnose_demoted():
 def test_diagnose_working():
     d = diagnose_result("test", 3, 3, 3, 3, {"mode": "fits"})
     assert d["diagnosis"] == "working"
+
+
+def test_schedule_probes_skips_state_triggered():
+    skills = [
+        {"name": "state-skill", "firing_mode": "state"},
+        {"name": "prompt-skill", "firing_mode": "prompt"},
+    ]
+    result = schedule_probes(skills, {}, {})
+    assert result["total_probes"] >= 1
+    # Check that state-skill is not scheduled
+    assert all(p["skill"] != "state-skill" for p in result["probes"])
+    assert any("state-triggered" in w for w in result["warnings"])

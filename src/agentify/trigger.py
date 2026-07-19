@@ -8,10 +8,29 @@ def schedule_probes(
     max_runs: int | None = None,
     budget_minutes: int | None = None,
     dry_run: bool = False,
+    sessions: list | None = None,
 ) -> dict:
+    from agentify.census.classify import classify_firing_mode
+    
+    filtered_skills = []
+    skipped_count = 0
+    for s in skills:
+        name = s["name"]
+        firing_mode = s.get("firing_mode")
+        if not firing_mode and sessions is not None:
+            firing_mode = classify_firing_mode(
+                name,
+                transcript_attributions.get(name, []),
+                sessions
+            )
+        if firing_mode == "state":
+            skipped_count += 1
+            continue
+        filtered_skills.append(s)
+
     never_fired = []
     has_fired = []
-    for s in skills:
+    for s in filtered_skills:
         name = s["name"]
         fires = len(transcript_attributions.get(name, []))
         if fires == 0:
@@ -36,13 +55,18 @@ def schedule_probes(
             "expected": "fire",
         })
     random.shuffle(probes)
+    
+    warnings = []
+    if skipped_count > 0:
+        warnings.append(f"Skipped {skipped_count} state-triggered skills for safety")
+        
     return {
         "total_probes": len(probes),
         "cohort_probes": len([p for p in probes if p["arm"] == "cohort"]),
         "solo_probes": len([p for p in probes if p["arm"] == "solo"]),
         "passive_answered": len(has_fired),
         "probes": probes[:5] if dry_run else probes,
-        "warnings": [],
+        "warnings": warnings,
     }
 
 

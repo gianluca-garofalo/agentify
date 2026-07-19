@@ -23,10 +23,14 @@ def build_census(
     project_agents: list | None = None,
     user_agents: list | None = None,
     plugin_agents: list | None = None,
+    project_commands: list | None = None,
+    user_commands: list | None = None,
+    plugin_commands: list | None = None,
     plugin_hooks: list | None = None,
     budget: dict | None = None,
     warnings: list | None = None,
     exclude_cwd: str | None = None,
+    sessions: list | None = None,
 ) -> CensusResult:
     now = datetime.now(timezone.utc).isoformat()
     result = CensusResult(generated_at=now)
@@ -48,6 +52,7 @@ def build_census(
         )
     all_skills = (project_skills or []) + (user_skills or []) + (plugin_skills or [])
     seen = set()
+    from agentify.census.classify import classify_firing_mode
     for s in all_skills:
         name = s["name"]
         if name in seen:
@@ -59,6 +64,18 @@ def build_census(
         if s["source"] in ("project", "user"):
             fixable.append("rewrite")
         fixable.append("override")
+        
+        # Classify firing mode using classify_firing_mode
+        firing_mode = "unknown"
+        if sessions is not None:
+            firing_mode = classify_firing_mode(
+                name,
+                (transcript_attributions or {}).get(name, []),
+                sessions
+            )
+        elif fires == 0:
+            firing_mode = "never"
+            
         skill_info = SkillInfo(
             name=name,
             source=s["source"],
@@ -66,7 +83,7 @@ def build_census(
             path=s.get("path"),
             fires=fires,
             invocation={"user": 0, "model": 0, "unclassifiable": 0},
-            firing_mode="unknown",
+            firing_mode=firing_mode,
             listing="full",
             override=override,
             fixable_by=fixable,
@@ -85,6 +102,21 @@ def build_census(
                 source=a["source"],
                 plugin=a.get("plugin"),
                 path=a.get("path"),
+            )
+        )
+    all_commands = (project_commands or []) + (user_commands or []) + (plugin_commands or [])
+    seen_commands = set()
+    for c in all_commands:
+        name = c["name"]
+        if name in seen_commands:
+            continue
+        seen_commands.add(name)
+        result.commands.append(
+            SkillInfo(
+                name=name,
+                source=c["source"],
+                plugin=c.get("plugin"),
+                path=c.get("path"),
             )
         )
     for h in plugin_hooks or []:

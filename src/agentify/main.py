@@ -6,12 +6,15 @@ from agentify.census.inventory import (
     compute_listing_budget_rank,
     enumerate_native_flags,
     enumerate_plugin_agents,
+    enumerate_plugin_commands,
     enumerate_plugin_hooks,
     enumerate_plugin_skills,
     enumerate_project_agents,
+    enumerate_project_commands,
     enumerate_project_skills,
     enumerate_skill_overrides,
     enumerate_user_agents,
+    enumerate_user_commands,
     enumerate_user_skills,
     read_settings_precedence,
 )
@@ -20,6 +23,7 @@ from agentify.census.usage import load_skill_usage, merge_skill_usage
 from agentify.transcripts import (
     collect_attributions,
     get_coverage_window,
+    collect_sessions,
 )
 
 
@@ -38,10 +42,14 @@ def cmd_status(args) -> None:
     project_agents = enumerate_project_agents(project_dir)
     user_agents = enumerate_user_agents()
     plugin_agents = enumerate_plugin_agents(settings)
+    project_commands = enumerate_project_commands(project_dir)
+    user_commands = enumerate_user_commands()
+    plugin_commands = enumerate_plugin_commands(settings)
     plugin_hooks = enumerate_plugin_hooks(settings)
     overrides = enumerate_skill_overrides(settings)
     coverage = get_coverage_window(corpus_root, exclude)
     attributions = collect_attributions(corpus_root, exclude)
+    sessions = collect_sessions(corpus_root, exclude)
     raw_usage = load_skill_usage()
     all_skill_names = [s["name"] for s in project_skills + user_skills + plugin_skills]
     merged_usage = merge_skill_usage(raw_usage, all_skill_names)
@@ -66,10 +74,14 @@ def cmd_status(args) -> None:
         project_agents=project_agents,
         user_agents=user_agents,
         plugin_agents=plugin_agents,
+        project_commands=project_commands,
+        user_commands=user_commands,
+        plugin_commands=plugin_commands,
         plugin_hooks=plugin_hooks,
         budget=budget,
         warnings=warnings,
         exclude_cwd=exclude,
+        sessions=sessions,
     )
     if args.json:
         print(status_json(census))

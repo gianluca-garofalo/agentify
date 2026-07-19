@@ -269,6 +269,98 @@ def enumerate_user_agents() -> list[dict]:
     return agents
 
 
+def enumerate_project_commands(project_dir: str) -> list[dict]:
+    commands = []
+    commands_dir = os.path.join(project_dir, ".claude", "commands")
+    if not os.path.isdir(commands_dir):
+        return commands
+    for fname in sorted(os.listdir(commands_dir)):
+        if fname.endswith(".md"):
+            path = os.path.join(commands_dir, fname)
+            commands.append(
+                {
+                    "name": os.path.splitext(fname)[0],
+                    "source": "project",
+                    "path": path,
+                    "plugin": None,
+                }
+            )
+    return commands
+
+
+def enumerate_user_commands() -> list[dict]:
+    commands = []
+    user_dir = os.path.expanduser("~/.claude/commands")
+    if not os.path.isdir(user_dir):
+        return commands
+    for fname in sorted(os.listdir(user_dir)):
+        if fname.endswith(".md"):
+            path = os.path.join(user_dir, fname)
+            commands.append(
+                {
+                    "name": os.path.splitext(fname)[0],
+                    "source": "user",
+                    "path": path,
+                    "plugin": None,
+                }
+            )
+    return commands
+
+
+def enumerate_plugin_commands(settings: dict) -> list[dict]:
+    commands = []
+    plugins = get_enabled_plugins(settings)
+    if not plugins:
+        return commands
+    marketplace = os.path.expanduser("~/.claude/plugins/known_marketplaces.json")
+    install_locations = {}
+    if os.path.exists(marketplace):
+        try:
+            with open(marketplace, encoding="utf-8") as f:
+                data = json.load(f)
+        except (json.JSONDecodeError, OSError):
+            data = {}
+        for plugin_name, info in data.items():
+            loc = info.get("installLocation", "") or ""
+            if loc:
+                install_locations[plugin_name] = loc
+    for plugin_key in plugins:
+        name = plugin_key.split("@")[0] if "@" in plugin_key else plugin_key
+        loc = install_locations.get(plugin_key, install_locations.get(name, ""))
+        if not loc:
+            continue
+        dir_layout = os.path.join(loc, "commands")
+        if os.path.isdir(dir_layout):
+            for cname in sorted(os.listdir(dir_layout)):
+                cpath = os.path.join(dir_layout, cname, "COMMAND.md")
+                if os.path.isfile(cpath):
+                    commands.append(
+                        {
+                            "name": cname,
+                            "source": "plugin",
+                            "path": cpath,
+                            "plugin": plugin_key,
+                        }
+                    )
+        plugin_dir_layout = os.path.join(loc, "plugins")
+        if os.path.isdir(plugin_dir_layout):
+            for pname in sorted(os.listdir(plugin_dir_layout)):
+                pcmds = os.path.join(plugin_dir_layout, pname, "commands")
+                if os.path.isdir(pcmds):
+                    for cname in sorted(os.listdir(pcmds)):
+                        cpath = os.path.join(pcmds, cname, "COMMAND.md")
+                        if os.path.isfile(cpath):
+                            commands.append(
+                                {
+                                    "name": cname,
+                                    "source": "plugin",
+                                    "path": cpath,
+                                    "plugin": plugin_key,
+                                }
+                            )
+    return commands
+
+
 def enumerate_native_flags() -> dict:
     result = {"flags": [], "slash_commands": []}
     try:
@@ -290,6 +382,11 @@ def enumerate_native_flags() -> dict:
                     result["slash_commands"].append(cmd)
     except (subprocess.SubprocessError, FileNotFoundError):
         pass
+    # Ensure known native commands are included (may not appear in all --help versions)
+    known_commands = ["/insights"]
+    for cmd in known_commands:
+        if cmd not in result["slash_commands"]:
+            result["slash_commands"].append(cmd)
     return result
 
 

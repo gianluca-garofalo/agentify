@@ -1,5 +1,9 @@
+import json
 import os
 import re
+import subprocess
+import sys
+from datetime import datetime, timezone
 
 from agentify.memory.secrets import redact_text
 from agentify.memory.store import list_entries, write_entry
@@ -94,21 +98,171 @@ def build_suggest_prompt(
 
 def run_suggest(
     corpus_root: str,
-    memory_dir: str,
+    project_dir: str,
     exclude_cwd: str | None = None,
+    census_data: dict | None = None,
+    interactive: bool = True,
 ) -> dict:
+    """Run the suggester: collect openers, call LLM, record proposals."""
     openers = collect_openers(corpus_root, exclude_cwd)
-    proposals = [
-        e for e in (list_entries(memory_dir, "proposal") if os.path.isdir(
-            os.path.join(memory_dir, "proposals")
-        ) else [])
-        if e.get("status") != "accepted"
-    ]
-    return {"openers_count": len(openers), "proposals_count": len(proposals)}
+    if not openers:
+        return {"openers_count": 0, "proposals_count": 0, "candidates": []}
+    
+    memory_dir = os.path.join(project_dir, ".agentify", "memory")
+    
+    # Get rejected proposals from memory (don't re-propose)
+    rejected_proposals = []
+    if os.path.isdir(os.path.join(memory_dir, "proposals")):
+        try:
+            all_proposals = list_entries(project_dir, "proposal")
+            rejected_proposals = [
+                e for e in all_proposals
+                if e.get("status") in ("rejected", "superseded")
+            ]
+        except Exception:
+            pass
+    
+    # Build inventory context from memory if available
+    inventory_entries = []
+    if os.path.isdir(os.path.join(memory_dir, "inventory")):
+        try:
+            inventory_entries = list_entries(project_dir, "inventory")
+        except Exception:
+            pass
+    
+    # Add native/builtin info if provided
+    if census_data:
+        native = census_data.get("native", {})
+        if native.get("flags") or native.get("slash_commands"):
+            inventory_entries.append({
+                "id": "native-cli",
+                "body": f"Native flags: {', '.join(native.get('flags', [])[:5])}; "
+                        f"Slash commands: {', '.join(native.get('slash_commands', [])[:5])}",
+            })
+    
+    # Build the prompt
+    prompt = build_suggest_prompt(
+        openers,
+        inventory_entries,
+        rejected_proposals,
+        census_json=json.dumps(census_data) if census_data else None,
+    )
+    
+    # Call the LLM
+    candidates = []
+    try:
+        result_text = _call_claude_suggest(prompt)
+        if result_text:
+            # Parse line-delimited stream-json
+            text_parts = []
+            for line in result_text.splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    event = json.loads(line)
+                    if isinstance(event, dict):
+                        if event.get("type") == "text" and "text" in event:
+                            text_parts.append(event["text"])
+                        elif "completion" in event:
+                            text_parts.append(event["completion"])
+                except json.JSONDecodeError:
+                    pass
+            
+            reconstructed_text = "".join(text_parts) if text_parts else result_text
+            try:
+                # Try to parse as JSON
+                result_json = json.loads(reconstructed_text)
+                candidates = result_json.get("candidates", [])
+            except json.JSONDecodeError:
+                # Try to extract JSON from text
+                import re as regex
+                match = regex.search(r'\{.*"candidates".*\}', reconstructed_text, regex.DOTALL)
+                if match:
+                    try:
+                        result_json = json.loads(match.group(0))
+                        candidates = result_json.get("candidates", [])
+                    except json.JSONDecodeError:
+                        pass
+    except Exception as e:
+        if os.environ.get("VERBOSE"):
+            print(f"Error calling LLM: {e}", file=sys.stderr)
+    
+    # Record proposals to memory
+    for candidate in candidates:
+        try:
+            branch = candidate.get("branch", "")
+            pattern = candidate.get("pattern", "")
+            suggestion = candidate.get("suggestion", "")
+            evidence = candidate.get("evidence", [])
+            
+            # Handle hint branch - write to CLAUDE.md
+            if branch == "hint":
+                # Conforming to Rule 5: show diff / hint and require consent
+                should_write = True
+                if interactive:
+                    print(f"\nProposed hint for CLAUDE.md:")
+                    print(f"  Pattern: {pattern}")
+                    print(f"  Hint: {suggestion}")
+                    response = input("Write this hint to CLAUDE.md? (y/N): ").strip().lower()
+                    should_write = response in ("y", "yes")
+                else:
+                    # Non-interactive mode does not modify files silently
+                    should_write = False
+                
+                if should_write:
+                    success = write_hint_to_claude_md(project_dir, suggestion)
+                    if success:
+                        # Record as a decision, not a proposal
+                        record_hint_decision(
+                            project_dir,
+                            pattern=pattern,
+                            hint=suggestion,
+                            evidence=evidence,
+                        )
+                        # Don't record as a proposal
+                        continue
+            
+            # Record other branches as proposals
+            record_proposal(
+                project_dir,
+                pattern=pattern,
+                branch=branch,
+                evidence=evidence,
+                suggestion=suggestion,
+                status="open",
+            )
+        except Exception:
+            pass
+    
+    return {
+        "openers_count": len(openers),
+        "proposals_count": len(rejected_proposals),
+        "candidates": candidates,
+    }
+
+
+def _call_claude_suggest(prompt: str) -> str | None:
+    """Call claude -p with the suggestion prompt, return raw output."""
+    try:
+        result = subprocess.run(
+            [
+                "claude",
+                "-p",
+                "--output-format", "stream-json",
+                prompt,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        return result.stdout
+    except (subprocess.SubprocessError, FileNotFoundError):
+        return None
 
 
 def record_proposal(
-    memory_dir: str,
+    project_dir: str,
     pattern: str,
     branch: str,
     evidence: list[str],
@@ -131,8 +285,36 @@ def record_proposal(
         body += "\n**Evidence:**\n" + "\n".join(f"- {e}" for e in evidence[:5])
     redacted = redact_text(body)
     return write_entry(
-        memory_dir, entry_id, "proposal", redacted,
+        project_dir, entry_id, "proposal", redacted,
         status=status, sources=sources,
+    )
+
+
+def record_hint_decision(
+    project_dir: str,
+    pattern: str,
+    hint: str,
+    evidence: list[str],
+) -> str:
+    """Record a hint decision in memory."""
+    entry_id = f"decisions/hint-{_slugify(pattern[:30])}"
+    sources = [{"session": "", "line": 0}]
+    body = f"""# Hint: {pattern}
+
+**What:** {hint}
+
+**Pattern:** Found in {len(evidence)} messages.
+
+**Reason:** This capability already exists in Claude Code natively.
+
+**Action:** Hint written to CLAUDE.md hints block.
+"""
+    if evidence:
+        body += "\n**Evidence:**\n" + "\n".join(f"- {e}" for e in evidence[:3])
+    redacted = redact_text(body)
+    return write_entry(
+        project_dir, entry_id, "decision", redacted,
+        status="accepted", sources=sources,
     )
 
 
@@ -143,11 +325,119 @@ def _slugify(text: str) -> str:
     return s[:60]
 
 
+def write_hint_to_claude_md(project_dir: str, hint_text: str) -> bool:
+    """
+    Write a hint to the <!-- agentify:hints --> block in CLAUDE.md.
+    Returns True if successful.
+    """
+    claude_md_path = os.path.join(project_dir, "CLAUDE.md")
+    
+    # Check if CLAUDE.md exists
+    if not os.path.exists(claude_md_path):
+        # Create one with the hints block
+        content = f"""# {os.path.basename(project_dir)}
+
+<!-- agentify:hints -->
+{hint_text}
+<!-- end agentify:hints -->
+"""
+        try:
+            with open(claude_md_path, "w") as f:
+                f.write(content)
+            return True
+        except OSError:
+            return False
+    
+    # Read existing file
+    try:
+        with open(claude_md_path, "r") as f:
+            content = f.read()
+    except OSError:
+        return False
+    
+    # Check if hints block exists
+    if "<!-- agentify:hints -->" not in content:
+        # Add the hints block after the first heading or at the end
+        import re as regex
+        match = regex.search(r"^(# .*?)$", content, regex.MULTILINE)
+        if match:
+            # Insert after first heading
+            insert_pos = match.end()
+            content = (
+                content[:insert_pos] +
+                f"\n\n<!-- agentify:hints -->\n{hint_text}\n<!-- end agentify:hints -->\n" +
+                content[insert_pos:]
+            )
+        else:
+            # Append at end
+            content += f"\n\n<!-- agentify:hints -->\n{hint_text}\n<!-- end agentify:hints -->\n"
+    else:
+        # Insert before <!-- end agentify:hints -->
+        import re as regex
+        pattern = r"(<!-- agentify:hints -->)(.*?)(<!-- end agentify:hints -->)"
+        match = regex.search(pattern, content, regex.DOTALL)
+        if match:
+            existing_hints = match.group(2).strip()
+            if hint_text not in existing_hints:
+                # Add the hint (avoiding duplicates)
+                new_hints = existing_hints + f"\n{hint_text}" if existing_hints else hint_text
+                content = regex.sub(
+                    pattern,
+                    f"\\1\n{new_hints}\n\\3",
+                    content,
+                    flags=regex.DOTALL
+                )
+            else:
+                # Hint already exists
+                return False
+        else:
+            return False
+    
+    # Write back
+    try:
+        with open(claude_md_path, "w") as f:
+            f.write(content)
+        return True
+    except OSError:
+        return False
+
+
 def suggest_main(
     corpus_root: str,
     project_dir: str,
     json_output: bool = False,
 ) -> dict:
-    memory_root = os.path.join(project_dir, ".agentify", "memory")
-    result = run_suggest(corpus_root, memory_root, exclude_cwd=os.path.abspath(project_dir))
+    # Get census data to pass to LLM
+    census_data = None
+    try:
+        from agentify.main import cmd_status
+        import argparse
+        # Create a minimal args object for cmd_status
+        args = argparse.Namespace(
+            project_dir=project_dir,
+            corpus=corpus_root,
+            json=False,
+            verbose=False,
+        )
+        # Capture the census by importing build functions
+        from agentify.census.inventory import (
+            enumerate_native_flags,
+            enumerate_plugin_skills,
+            read_settings_precedence,
+        )
+        from agentify.census.report import status_json
+        
+        settings = read_settings_precedence(project_dir)
+        native = enumerate_native_flags()
+        census_data = {"native": native}
+    except Exception:
+        pass
+    
+    result = run_suggest(
+        corpus_root,
+        project_dir,
+        exclude_cwd=os.path.abspath(project_dir),
+        census_data=census_data,
+        interactive=not json_output,
+    )
     return result

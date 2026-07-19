@@ -17,3 +17,8 @@ uv pip install -e ".[dev]"
 pytest
 ruff check .
 ```
+
+<!-- agentify:hints -->
+<!-- Do not edit this block by hand. This block is managed by `agentify suggest` and tools in the ecosystem. -->
+
+<!-- end agentify:hints -->

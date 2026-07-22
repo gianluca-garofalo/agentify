@@ -34,16 +34,43 @@ def test_cache_miss():
         assert cached_result(d, "nonexistent") is None
 
 
-def test_build_probe_prompt_tier3():
-    prompt = build_probe_prompt(3, "test", "", user_phrasings=["help with test"])
-    assert prompt == "help with test"
+def test_build_probe_prompt_tier1_vocabulary_wins():
+    probe = build_probe_prompt(
+        "commit-helper",
+        "Run git commit with a generated message.",
+        vocabulary=["can you save my work"],
+        organic_openers=["please commit this"],
+    )
+    assert probe == {"prompt": "can you save my work", "tier": 1}
 
 
-def test_build_probe_prompt_tier4():
-    prompt = build_probe_prompt(4, "test", "body text")
-    assert "test" in prompt
+def test_build_probe_prompt_tier2_organic_openers():
+    probe = build_probe_prompt(
+        "commit-helper",
+        "Run git commit with a generated message.",
+        organic_openers=["please commit this"],
+    )
+    assert probe == {"prompt": "please commit this", "tier": 2}
 
 
-def test_build_probe_prompt_default():
-    prompt = build_probe_prompt(1, "test", "")
-    assert prompt == "I need test"
+def test_build_probe_prompt_tier3_body_derived():
+    probe = build_probe_prompt("commit-helper", "Run git commit with a generated message.")
+    assert probe["tier"] == 3
+    assert probe["prompt"] == "Run git commit with a generated message"
+    assert "commit-helper" not in probe["prompt"]
+
+
+def test_build_probe_prompt_never_mirrors_name():
+    probe = build_probe_prompt(
+        "test",
+        "Do the thing that test is for.",
+        vocabulary=["I need help doing the thing"],
+    )
+    assert "test" not in probe["prompt"]
+
+
+def test_build_probe_prompt_tier4_fallback_when_nothing_available():
+    probe = build_probe_prompt("test", "")
+    assert probe["tier"] == 4
+    assert probe["prompt"]
+    assert "test" not in probe["prompt"]

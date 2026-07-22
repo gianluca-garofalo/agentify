@@ -1,4 +1,7 @@
-> **STATUS: EXECUTED 2026-07-14 — PR #3.**
+> **STATUS: EXECUTED 2026-07-19 — reconciled after rework. Holds. `detect-secrets` redaction is
+> enforced at the write layer, vocabulary mining is real and wired (the "crown jewel"), all six
+> directories have real producers, the linter gained stale-reference and contradiction checks, and
+> `enable`/`disable` install a real `SessionStart` hook defaulting to LOCAL (non-committable) scope.**
 
 # Plan 6 — Memory
 
@@ -136,17 +139,17 @@ write path — vocabulary mining, proposals, generated skills — calls this one
 
 ## Acceptance criteria
 
-- [ ] `.agentify/memory/` — markdown, frontmatter, `[[wikilinks]]`, a `MEMORY.md` index.
-- [ ] Local and gitignored **by default**; committing it is an explicit opt-in.
-- [ ] All six directories populated by their respective producers.
-- [ ] `agentify memory lint` catches broken links, orphans, index drift, stale refs, duplicates,
+- [x] `.agentify/memory/` — markdown, frontmatter, `[[wikilinks]]`, a `MEMORY.md` index.
+- [x] Local and gitignored **by default**; committing it is an explicit opt-in.
+- [x] All six directories populated by their respective producers.
+- [x] `agentify memory lint` catches broken links, orphans, index drift, stale refs, duplicates,
       contradictions, **and missing provenance**.
-- [ ] `--fix` handles only the mechanical checks. Contradictions are **never** auto-resolved.
-- [ ] **Secrets are scanned and redacted before any write.** Tested with a credential-shaped fixture.
-- [ ] A rejected proposal is **never** re-proposed. Test it: run `suggest` twice, assert the second
+- [x] `--fix` handles only the mechanical checks. Contradictions are **never** auto-resolved.
+- [x] **Secrets are scanned and redacted before any write.** Tested with a credential-shaped fixture.
+- [x] A rejected proposal is **never** re-proposed. Test it: run `suggest` twice, assert the second
       run does not repeat the first run's rejected candidate.
-- [ ] `vocabulary/` entries carry their **source message** — no unsourced memories.
-- [ ] Every entry is human-readable. A user must be able to open the folder and understand what the
+- [x] `vocabulary/` entries carry their **source message** — no unsourced memories.
+- [x] Every entry is human-readable. A user must be able to open the folder and understand what the
       tool believes about them.
 
 ## The proof

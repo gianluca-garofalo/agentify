@@ -1,4 +1,5 @@
-> **STATUS: EXECUTED 2026-07-14 — PR #5.**
+> **STATUS: EXECUTED 2026-07-19 — reconciled. Holds — docs realigned twice, `check_docs.py`
+> passes.**
 
 # Plan 7 — Documentation
 
@@ -175,20 +176,20 @@ longer exists**, and a stale entry is a startup error every session, so removing
 
 ## Acceptance criteria
 
-- [ ] Every inventory row handled, or reported as skipped.
-- [ ] Every capability claim traces to code that does it.
-- [ ] `Never ship a dead skill` is stated as the rule.
-- [ ] Commands vs skills is in the first screen.
-- [ ] `/doctor` and `skillUsage` — the free, installed alternatives — are named and answered.
-- [ ] **No token or dollar figure appears anywhere.** Not the framing, not a footnote.
-- [ ] **No number appears that has not been measured.** Not in output, not in docs, not in a
+- [x] Every inventory row handled, or reported as skipped.
+- [x] Every capability claim traces to code that does it.
+- [x] `Never ship a dead skill` is stated as the rule.
+- [x] Commands vs skills is in the first screen.
+- [x] `/doctor` and `skillUsage` — the free, installed alternatives — are named and answered.
+- [x] **No token or dollar figure appears anywhere.** Not the framing, not a footnote.
+- [x] **No number appears that has not been measured.** Not in output, not in docs, not in a
       motivating example. (An earlier README's opening line claimed a workflow happened "eleven
       times." It happened once.)
-- [ ] The limits — builtins unfixable, marketplace skills overwritten, census is correlational —
+- [x] The limits — builtins unfixable, marketplace skills overwritten, census is correlational —
       are in the README.
-- [ ] `CLAUDE.md` claims only what exists on disk.
-- [ ] `CHANGELOG` says what was broken.
-- [ ] `examples/basic_usage.py` runs or is gone.
+- [x] `CLAUDE.md` claims only what exists on disk.
+- [x] `CHANGELOG` says what was broken.
+- [x] `examples/basic_usage.py` runs or is gone.
 
 ## The test
 

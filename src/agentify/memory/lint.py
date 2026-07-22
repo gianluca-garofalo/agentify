@@ -1,6 +1,7 @@
 import os
 import re
 
+from agentify.census.inventory import enumerate_project_skills, enumerate_user_skills
 from agentify.memory.store import (
     ENTRY_TYPES,
     _memory_path,
@@ -8,6 +9,55 @@ from agentify.memory.store import (
     read_entry,
     rebuild_index,
 )
+
+
+_CONTRADICTORY_STATUSES = {"accepted", "rejected"}
+
+
+def _current_skill_names(project_dir: str) -> set[str]:
+    names = {s["name"] for s in enumerate_project_skills(project_dir)}
+    names |= {s["name"] for s in enumerate_user_skills()}
+    return names
+
+
+def _subject_key(entry: dict) -> str:
+    body = (entry.get("body") or "").strip()
+    first_line = body.split("\n")[0] if body else ""
+    return first_line.strip("# \t").lower()
+
+
+def _find_stale_references(entries: list[dict], project_dir: str) -> list[str]:
+    errors = []
+    skill_names = _current_skill_names(project_dir)
+    for entry in entries:
+        skill = (entry.get("extra") or {}).get("skill")
+        if skill and skill not in skill_names:
+            errors.append(
+                f"Stale reference in {entry['id']}: skill '{skill}' "
+                "no longer exists (fired-but-absent)"
+            )
+    return errors
+
+
+def _find_contradictions(entries: list[dict]) -> list[str]:
+    errors = []
+    grouped: dict[tuple[str, str], list[dict]] = {}
+    for entry in entries:
+        if entry.get("type") not in ("proposal", "decision"):
+            continue
+        status = entry.get("status") or ""
+        if status not in _CONTRADICTORY_STATUSES:
+            continue
+        key = (entry["type"], _subject_key(entry))
+        grouped.setdefault(key, []).append(entry)
+    for (_, subject), group in grouped.items():
+        statuses = {e["status"] for e in group}
+        if _CONTRADICTORY_STATUSES <= statuses:
+            ids = ", ".join(sorted(e["id"] for e in group))
+            errors.append(
+                f"Contradiction: entries disagree on '{subject}' ({ids})"
+            )
+    return errors
 
 
 def lint(project_dir: str, fix: bool = False) -> list[str]:
@@ -76,6 +126,10 @@ def lint(project_dir: str, fix: bool = False) -> list[str]:
                     f"Duplicate content in {e['id']} and {seen[body]}"
                 )
             seen[body] = e["id"]
+
+    all_entries = [e for entries in entry_by_type.values() for e in entries]
+    errors.extend(_find_stale_references(all_entries, project_dir))
+    errors.extend(_find_contradictions(all_entries))
 
     if fix:
         rebuild_index(project_dir)

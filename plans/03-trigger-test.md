@@ -1,4 +1,10 @@
-> **STATUS: EXECUTED 2026-07-14 — PR #4. Blocked by Plan 0 for validation — scaffolding built but untested against real `claude` binary.**
+> **STATUS: EXECUTED 2026-07-19 — reconciled after rework. Real probe engine (`claude -p`
+> stream-json, kill-on-first-tool), dry-run passive-first that never calls `claude`, cohort pass +
+> collision matrix, solo pass only for 0/n, all three diagnoses reachable, probes sourced from
+> vocabulary/body — never the skill name (mirror guard), `test --new PATH` reads the real
+> `SKILL.md`, outcomes written to `memory/tests/`, control arm asserted clean. Several things are
+> still not done — see the unticked boxes below — and live validation remains gated by
+> [Plan 0](00-validity-experiment.md), which has not been run.**
 
 # Plan 3 — The trigger test
 
@@ -281,32 +287,47 @@ code-reviewed.** Reviewers called this the best product idea in the set.
 ## Acceptance criteria
 
 - [ ] **[Plan 0](00-validity-experiment.md) has run and passed.** If it hasn't, this is not built.
+      — Not run. Plan 0 is deliberately deferred (see its banner); this whole plan is implemented
+      and unit-tested against a fake `claude`, but not validated against a real headless firing run.
 - [ ] Probes use the flag set from `memory/decisions/probe-flags.md` (Plan 0 Experiment Zero) —
       and if that set is forced-choice (`--allowedTools Skill`), every report carries the
-      upper-bound caveat.
+      upper-bound caveat. — No `probe-flags.md` exists yet. `PROBE_FLAGS` in `sandbox.py` is
+      currently a hardcoded default, unvalidated on this machine; the upper-bound caveat is printed
+      with every result regardless, which is the honest fallback until Plan 0 runs.
 - [ ] **Scenario model:** the test unit is `(state, prompt)`. State-triggered skills get their state
-      constructed or their session replayed.
-- [ ] **Classify before testing. Never rewrite a skill that could not be validly tested.** Test this.
-- [ ] **Passive first.** No probe runs for a question the transcripts already answer; the dry-run
+      constructed or their session replayed. — Only the refusal half exists: state-triggered skills
+      are correctly skipped (see the next box), but nothing constructs state or replays a session to
+      actually test one. `loop.py`'s `corpus_root` parameter for future session-replay is accepted
+      but explicitly unread.
+- [x] **Classify before testing. Never rewrite a skill that could not be validly tested.** Test this.
+- [x] **Passive first.** No probe runs for a question the transcripts already answer; the dry-run
       prints what was answered passively vs what will burn quota; `memory/tests/` records
       `passive` vs `probe` for every verdict.
 - [ ] **Deploy-and-watch** is offered for rewrites of dead skills — and provably unavailable for
-      generated artifacts.
-- [ ] **Cohort-primary, per-prompt scheduling.** The collision matrix is emitted.
-- [ ] Solo arm used only for skills that fire 0/n in cohort.
-- [ ] Control arm asserted clean.
-- [ ] **`skillUsage` is seeded into the sandbox**, and **reset (or the config recreated) between
+      generated artifacts. — Absent. Every rewrite, including of an already-dead skill, still goes
+      back through the probe engine.
+- [ ] **Cohort-primary, per-prompt scheduling.** The collision matrix is emitted. — The collision
+      matrix is real and emitted. Scheduling is not: `trigger.py`'s `schedule_probes` runs
+      roughly one probe per untested skill (`O(skills)`), not the leaner `O(prompts)` design.
+- [x] Solo arm used only for skills that fire 0/n in cohort.
+- [x] Control arm asserted clean.
+- [x] **`skillUsage` is seeded into the sandbox**, and **reset (or the config recreated) between
       probes.** Probe order randomised.
 - [ ] Probes killed on the first tool call; the resulting wall-clock is **measured** and lives in
-      `measurements/`.
+      `measurements/`. — Kill-on-first-tool-call is implemented (`sandbox.py`). The wall-clock
+      itself is not measured: `probe_wall_clock.py` exists but its `results.json` entry is recorded
+      `"skipped"` — running it for real would spend a live probe, which is exactly what's deferred
+      pending Plan 0.
 - [ ] Quota: never `test --all` by default; dry-run; hard caps that report what was dropped; cache;
-      checkpoint/resume.
-- [ ] Probes come from memory-vocabulary / organic (filtered) / ask-the-user / body — **never the
+      checkpoint/resume. — Dry-run, hard caps (`--max-runs`/`--budget-minutes`, reporting what was
+      dropped), and the probe cache are implemented. Checkpoint/resume is not: an interrupted run
+      starts over.
+- [x] Probes come from memory-vocabulary / organic (filtered) / ask-the-user / body — **never the
       description.** The **tier is printed** with every score.
-- [ ] Rewrites accepted only on **held-out** strict improvement, and always proposed.
-- [ ] The three diagnoses (broken / out-competed / demoted) are distinguished, with different fixes.
-- [ ] `skillOverrides` is described as **suppression**, not repair.
-- [ ] Every outcome written to `memory/tests/`.
+- [x] Rewrites accepted only on **held-out** strict improvement, and always proposed.
+- [x] The three diagnoses (broken / out-competed / demoted) are distinguished, with different fixes.
+- [x] `skillOverrides` is described as **suppression**, not repair.
+- [x] Every outcome written to `memory/tests/`.
 
 ## The proof
 

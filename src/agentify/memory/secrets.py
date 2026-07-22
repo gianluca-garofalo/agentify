@@ -1,74 +1,81 @@
-import math
 import re
+
+from detect_secrets.core import scan as detect_scan
+from detect_secrets.settings import default_settings
 
 
 _REDACTION_STRING = "[REDACTED]"
 
-_HIGH_ENTROPY_THRESHOLD = 4.5
+_SPAN_CHARSET = re.compile(r"[A-Za-z0-9_\-+/]")
 
 
-def _entropy(s: str) -> float:
-    if not s:
-        return 0.0
-    s_len = len(s)
-    counts = {}
-    for ch in s:
-        counts[ch] = counts.get(ch, 0) + 1
-    return -sum((c / s_len) * math.log2(c / s_len) for c in counts.values())
+def _entropy_ok(plugin, value: str) -> bool:
+    limit = getattr(plugin, "entropy_limit", None)
+    if limit is None:
+        return True
+    try:
+        return plugin.calculate_shannon_entropy(value) > limit
+    except (ValueError, ZeroDivisionError):
+        return False
 
 
-_API_KEY_PATTERN = re.compile(
-    r"(?i)(?:api[_-]?key|apikey|secret|token|password|credential)"
-    r"[=:]\s*['\"]?([A-Za-z0-9_\-\.]{16,})['\"]?"
-)
+def _expand_span(line: str, start: int, end: int) -> tuple[int, int]:
+    while start > 0 and _SPAN_CHARSET.match(line[start - 1]):
+        start -= 1
+    while end < len(line) and _SPAN_CHARSET.match(line[end]):
+        end += 1
+    return start, end
 
 
-_TOKEN_PATTERNS = [
-    (re.compile(r"(?i)sk-[A-Za-z0-9_-]{20,}"), "sk_api_key"),
-    (re.compile(r"(?i)ghp_[A-Za-z0-9_-]{36,}"), "ghp_token"),
-    (re.compile(r"(?i)gho_[A-Za-z0-9_-]{36,}"), "gho_token"),
-    (re.compile(r"(?i)ghu_[A-Za-z0-9_-]{36,}"), "ghu_token"),
-    (re.compile(r"(?i)xox[baprs]-[A-Za-z0-9_-]{10,}"), "slack_token"),
-]
-
-
-def _scan_line_entropy(line: str) -> list[dict]:
+def _scan_line(plugins_by_type: dict, line: str) -> list[dict]:
     findings = []
-    for token in line.split():
-        cleaned = token.strip("'\",.;:!?()[]{}")
-        if len(cleaned) >= 20 and _entropy(cleaned) > _HIGH_ENTROPY_THRESHOLD:
-            findings.append({
-                "type": "high_entropy",
-                "content": cleaned[:40],
-            })
+    for secret in detect_scan.scan_line(line):
+        value = secret.secret_value
+        if not value:
+            continue
+        plugin = plugins_by_type.get(secret.type)
+        if plugin is not None and not _entropy_ok(plugin, value):
+            continue
+        for match in re.finditer(re.escape(value), line):
+            start, end = _expand_span(line, match.start(), match.end())
+            findings.append(
+                {
+                    "type": secret.type,
+                    "content": line[start:end][:60],
+                    "start": start,
+                    "end": end,
+                }
+            )
     return findings
+
+
+def _merge_spans(findings: list[dict]) -> list[dict]:
+    if not findings:
+        return findings
+    ordered = sorted(findings, key=lambda f: f["start"])
+    merged = [dict(ordered[0])]
+    for f in ordered[1:]:
+        last = merged[-1]
+        if f["start"] <= last["end"]:
+            last["end"] = max(last["end"], f["end"])
+        else:
+            merged.append(dict(f))
+    return merged
 
 
 def scan_text(text: str) -> list[dict]:
     findings = []
-
-    for match in _API_KEY_PATTERN.finditer(text):
-        value = match.group(1)
-        findings.append({
-            "type": "api_key_pattern",
-            "content": value[:40],
-            "start": match.start(1),
-            "end": match.end(1),
-        })
-
-    for pattern, label in _TOKEN_PATTERNS:
-        for match in pattern.finditer(text):
-            findings.append({
-                "type": label,
-                "content": match.group(0)[:40],
-                "start": match.start(0),
-                "end": match.end(0),
-            })
-
-    for i, line in enumerate(text.splitlines()):
-        findings.extend(_scan_line_entropy(line))
-
-    return findings
+    offset = 0
+    with default_settings():
+        plugins_by_type = {p.secret_type: p for p in detect_scan.get_plugins()}
+        for line in text.splitlines(keepends=True):
+            stripped = line.rstrip("\r\n")
+            for f in _scan_line(plugins_by_type, stripped):
+                f["start"] += offset
+                f["end"] += offset
+                findings.append(f)
+            offset += len(line)
+    return _merge_spans(findings)
 
 
 def redact_text(text: str) -> str:
@@ -76,11 +83,8 @@ def redact_text(text: str) -> str:
     if not findings:
         return text
     result = text
-    for f in sorted(findings, key=lambda x: x.get("start", 0), reverse=True):
-        start = f.get("start", -1)
-        end = f.get("end", -1)
-        if start >= 0 and end > start:
-            result = result[:start] + _REDACTION_STRING + result[end:]
+    for f in sorted(findings, key=lambda x: x["start"], reverse=True):
+        result = result[: f["start"]] + _REDACTION_STRING + result[f["end"] :]
     return result
 
 

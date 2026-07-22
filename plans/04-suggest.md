@@ -1,4 +1,8 @@
-> **STATUS: EXECUTED 2026-07-14 — PR #4. Decision tree, opener collection, synthetic filter, memory routing, and dedup implemented. LLM call path requires `claude` binary.**
+> **STATUS: EXECUTED 2026-07-19 — reconciled. Holds. Decision tree, opener collection, synthetic
+> filter, hint delivery into the `<!-- agentify:hints -->` block, memory routing, dedup, and
+> secrets redaction (`detect-secrets`) are all implemented and tested. The LLM-call path runs
+> through the user's `claude` binary at use time, same as every other model interaction in this
+> tool — that is by design, not a gap.**
 
 # Plan 4 — Suggest
 
@@ -131,21 +135,21 @@ and [Plan 6](06-memory.md) tests it.
 
 ## Acceptance criteria
 
-- [ ] **The decision tree is implemented**, not just a generator. All four branches.
-- [ ] The **hint** branch exists and is *preferred* whenever something native already serves the need.
-- [ ] Hints are delivered as consented edits to the `<!-- agentify:hints -->` block in `CLAUDE.md`
+- [x] **The decision tree is implemented**, not just a generator. All four branches.
+- [x] The **hint** branch exists and is *preferred* whenever something native already serves the need.
+- [x] Hints are delivered as consented edits to the `<!-- agentify:hints -->` block in `CLAUDE.md`
       — never silently, never anywhere Claude doesn't read.
-- [ ] `/insights` is in the inventory the suggester deduplicates against.
-- [ ] The **"exists but never fires"** branch routes to [Plan 3](03-trigger-test.md).
-- [ ] Openers only, not the full corpus.
-- [ ] The synthetic-message filter has a **spec and a test fixture**, and excludes agentify's own
+- [x] `/insights` is in the inventory the suggester deduplicates against.
+- [x] The **"exists but never fires"** branch routes to [Plan 3](03-trigger-test.md).
+- [x] Openers only, not the full corpus.
+- [x] The synthetic-message filter has a **spec and a test fixture**, and excludes agentify's own
       sessions.
-- [ ] One LLM call, given the census **and memory** (inventory + rejected proposals).
-- [ ] Candidates carry their exact motivating messages.
-- [ ] Every outcome — accepted, rejected, hinted, routed — is **written to memory with its reason.**
-- [ ] **A rejected proposal is never re-proposed.** Tested.
-- [ ] Secrets scanned and redacted. Tested.
-- [ ] No n-gram mining.
+- [x] One LLM call, given the census **and memory** (inventory + rejected proposals).
+- [x] Candidates carry their exact motivating messages.
+- [x] Every outcome — accepted, rejected, hinted, routed — is **written to memory with its reason.**
+- [x] **A rejected proposal is never re-proposed.** Tested.
+- [x] Secrets scanned and redacted. Tested.
+- [x] No n-gram mining.
 
 ## The proof
 

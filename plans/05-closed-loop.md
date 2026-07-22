@@ -1,4 +1,9 @@
-> **STATUS: EXECUTED 2026-07-14 — PR #4. Held-out split, delivery gate, bounded retry, watchdog diff implemented. Requires Plan 0 validation for cohort-arm testing.**
+> **STATUS: EXECUTED 2026-07-19 — reconciled after rework. Real firing gate (no more
+> `len(list) > 0` fake — delivery requires an actual held-out clean fire), held-out split, bounded
+> retry, a `/command` fallback that names the downgrade, fallback-rate/generate-vs-hint tracking,
+> demotion detection that suggests `skillOverrides`, wired to the CLI as `agentify fix <skill>`,
+> and a state-triggered skill is never modified. The watchdog's per-neighbourhood re-test is
+> partial — see the unticked box below — and deploy-and-watch (Plan 3) is still absent.**
 
 # Plan 5 — The closed loop
 
@@ -196,20 +201,28 @@ fix-migrations   5/6 → 1/6     since: `deploy` (plugin) installed 2026-06-19
 
 ## Acceptance criteria
 
-- [ ] **Held-out split.** Fit on one half of the evidence, test on the other. **The rewriter never sees
+- [x] **Held-out split.** Fit on one half of the evidence, test on the other. **The rewriter never sees
       the test set.**
-- [ ] **`n` reported honestly** (`4/6, n=6`), with a sentence saying what that n can and cannot support.
-- [ ] **The delivery test runs in the cohort arm** with seeded `skillUsage` — a solo pass is not
+- [x] **`n` reported honestly** (`4/6, n=6`), with a sentence saying what that n can and cannot support.
+- [x] **The delivery test runs in the cohort arm** with seeded `skillUsage` — a solo pass is not
       sufficient.
-- [ ] If the new skill would be demoted by the listing budget, **say so** and offer `skillOverrides`.
-- [ ] Nothing generated is offered until it passes.
-- [ ] Bounded retry (3), then a fallback that **names the downgrade** rather than dressing it as a fix.
-- [ ] **The fallback rate — and the generate-vs-hint ratio — are tracked and printed.**
-- [ ] Commands are not trigger-tested.
+- [x] If the new skill would be demoted by the listing budget, **say so** and offer `skillOverrides`.
+- [x] Nothing generated is offered until it passes.
+- [x] Bounded retry (3), then a fallback that **names the downgrade** rather than dressing it as a fix.
+- [x] **The fallback rate — and the generate-vs-hint ratio — are tracked and printed.**
+- [x] Commands are not trigger-tested.
 - [ ] Watchdog fires **on change**, re-tests only the affected neighbourhood, respects the quota caps.
-- [ ] **A state-triggered skill is never modified.** Test it.
-- [ ] Everything written to `memory/` with its reason.
-- [ ] Nothing is `rm`'d.
+      — Partial: `pulse.py` diffs the skill inventory and prints a one-line nudge to run
+      `agentify test` when something new appears, but it does not itself diff
+      `memory/tests/<skill>.md` to identify or re-test the specific affected neighbourhood.
+- [x] **A state-triggered skill is never modified.** Test it.
+- [x] Everything written to `memory/` with its reason.
+- [x] Nothing is `rm`'d. — There is no delete path for skills at all today; nothing to violate this
+      on.
+
+*(Not a checked criterion here, but referenced throughout this plan as the zero-cost alternative to
+probing: **deploy-and-watch is absent** — see [Plan 3](03-trigger-test.md)'s unticked box. Rewrites
+of already-dead skills still go back through the probe engine.)*
 
 ## The proof
 

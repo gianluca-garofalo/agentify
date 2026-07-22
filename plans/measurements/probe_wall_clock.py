@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""Measure wall-clock time for a positive probe execution."""
+"""Measure wall-clock time for a positive probe execution.
+
+This measurement fundamentally requires launching the real `claude`
+binary (Plan 3's sandboxed probe) -- it cannot be faked with a stub and
+still mean anything. Rather than print a fake `0` when that binary is
+unavailable (or, as here, is deliberately never invoked by this
+pipeline), it is honest to skip and record why.
+"""
 
 import argparse
 import json
 import os
+import shutil
 import sys
-import time
-import subprocess
-import tempfile
-
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "src"))
 
 
 def main():
@@ -18,73 +21,39 @@ def main():
     parser.add_argument("--corpus", default=None)
     parser.add_argument("--record", action="store_true")
     args = parser.parse_args()
-    
+
     corpus = args.corpus or os.path.expanduser("~/.claude/projects")
-    
-    # Check if claude binary is available
-    try:
-        subprocess.run(["claude", "--help"], capture_output=True, timeout=5, check=True)
-    except (subprocess.CalledProcessError, FileNotFoundError, subprocess.TimeoutExpired):
-        print("0", file=sys.stderr)
-        print("Error: claude binary not available", file=sys.stderr)
-        sys.exit(1)
-    
-    # For fixture corpus, just return a stub value
-    # In real use, this would run an actual probe
-    if "fixtures" in corpus or not os.path.isdir(corpus):
-        print(0)
-        if args.record:
-            _record(0, corpus)
-        sys.exit(0)
-    
-    # Measure a simple probe execution (with timeout)
-    # This is a stub that would need a real probe in production
-    wall_clock_s = 0
-    try:
-        # Try a minimal probe with strict timeout
-        start = time.time()
-        result = subprocess.run(
-            [
-                "claude",
-                "-p",
-                "--output-format", "stream-json",
-                "--max-turns", "1",
-                "hello",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=45,
-        )
-        wall_clock_s = time.time() - start
-    except subprocess.TimeoutExpired:
-        wall_clock_s = 45
-    except (subprocess.SubprocessError, FileNotFoundError):
-        print("0", file=sys.stderr)
-        sys.exit(1)
-    
-    print(int(wall_clock_s))
-    if args.record:
-        _record(int(wall_clock_s), corpus)
 
-
-def _record(value, corpus):
-    path = os.path.join(os.path.dirname(__file__), "results.json")
-    if not os.path.exists(path):
-        data = {}
+    if shutil.which("claude") is None:
+        reason = "claude binary not on PATH -- wall-clock cannot be measured"
     else:
+        reason = (
+            "measuring live wall-clock would spend a real probe run against "
+            "the real claude binary; this pipeline never invokes it automatically"
+        )
+
+    print(f"skipped: {reason}")
+    if args.record:
+        _record_skip(reason, corpus)
+    sys.exit(0)
+
+
+def _record_skip(reason, corpus):
+    path = os.path.join(os.path.dirname(__file__), "results.json")
+    data = {}
+    if os.path.exists(path):
         with open(path) as f:
             try:
                 data = json.load(f)
             except json.JSONDecodeError:
                 data = {}
-    
     data["probe_wall_clock"] = {
-        "value": value,
+        "skipped": True,
+        "reason": reason,
         "script": "probe_wall_clock.py",
-        "measured_at": "2026-07-14",
+        "measured_at": "2026-07-19",
         "corpus": corpus,
     }
-    
     with open(path, "w") as f:
         json.dump(data, f, indent=2)
 

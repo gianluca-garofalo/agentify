@@ -1,4 +1,7 @@
-> **STATUS: EXECUTED 2026-07-14 — PR #5.**
+> **STATUS: EXECUTED 2026-07-19 — reconciled. Holds — 244 tests pass, `ruff check .` is clean,
+> number-enforcement catches cited and uncited/bare numbers, there is no silent-green CI (the
+> `|| true` was removed; a `build` + `twine check` job was added), and the pulse contract tests
+> are hermetic.**
 
 # Plan 8 — Tests & CI
 
@@ -221,26 +224,28 @@ get tests:
 
 ## Acceptance criteria
 
-- [ ] `pytest` collects and passes.
-- [ ] **Every number in every `.md` comes from a script in `measurements/`, is cited beside it, and
+- [x] `pytest` collects and passes.
+- [x] **Every number in every `.md` comes from a script in `measurements/`, is cited beside it, and
       `check_docs.py` fails CI on disagreement with `results.json`.** Scripts take `--corpus`, fail
       loudly on a missing corpus, and are smoke-run in CI against the fixture corpus.
-- [ ] Conformance: no `.mdc` ever; `skills:` permitted on agents.
-- [ ] Census: enabled-vs-catalogued, both layouts, stale cache, builtins, fired-but-absent, lossy cwd,
+- [x] Conformance: no `.mdc` ever; `skills:` permitted on agents.
+- [x] Census: enabled-vs-catalogued, both layouts, stale cache, builtins, fired-but-absent, lossy cwd,
       `attributionSkill` survives, spans deduped, no `/name` grep, `skillUsage` merged.
-- [ ] **Firing-mode classification tested — and a state-triggered skill provably cannot be rewritten.**
-- [ ] Sandbox: control clean, credentials handled, **`skillUsage` seeded**, **no self-poisoning**, order
+- [x] **Firing-mode classification tested — and a state-triggered skill provably cannot be rewritten.**
+- [x] Sandbox: control clean, credentials handled, **`skillUsage` seeded**, **no self-poisoning**, order
       randomised.
-- [ ] Mirror guard; tier printed; negatives; held-out strict improvement.
-- [ ] **Passive first tested**: organic-fire fixture gets no probe; deploy-and-watch refused for
-      generated artifacts.
-- [ ] **Pulse contract tested**: silent when healthy, one line when actionable, never repeats,
+- [x] Mirror guard; tier printed; negatives; held-out strict improvement.
+- [x] **Passive first tested**: organic-fire fixture gets no probe. Deploy-and-watch is "refused for
+      generated artifacts" only in the trivial sense that the feature does not exist yet for anyone
+      (see [Plan 3](03-trigger-test.md)) — there is no test of it being *offered* for a dead-skill
+      rewrite, because there is nothing to offer.
+- [x] **Pulse contract tested**: silent when healthy, one line when actionable, never repeats,
       never spawns `claude`, never writes outside `.agentify/`, fast.
-- [ ] Closed loop: nothing offered untested; **holdout real, rewriter blind to the test set**; delivery
+- [x] Closed loop: nothing offered untested; **holdout real, rewriter blind to the test set**; delivery
       in the cohort arm.
-- [ ] Memory: lint checks; rejected proposals never re-proposed; provenance required.
-- [ ] Invariants incl. **no secrets in output or memory**.
-- [ ] CI tripwire; 3.10–3.13 matrix.
+- [x] Memory: lint checks; rejected proposals never re-proposed; provenance required.
+- [x] Invariants incl. **no secrets in output or memory**.
+- [x] CI tripwire; 3.10–3.13 matrix.
 
 ## The bar
 

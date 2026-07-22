@@ -1,8 +1,28 @@
+import json
 import os
 import shlex
 import shutil
 import subprocess
 import tempfile
+import threading
+import time
+
+from agentify.claude.skill import generate_skill_md
+
+
+# Plan 0 / ARCHITECTURE decision 3: the flag set under which the installed
+# CLI is documented to auto-trigger skills headlessly at all (the "spence"
+# arm). Not yet re-validated against a live CLI on this machine (Plan 0 is
+# blocked on the `claude` binary being absent) -- every score produced with
+# this flag set is therefore an upper bound; callers should say so.
+PROBE_FLAGS = [
+    "--allowedTools",
+    "Skill",
+    "--permission-mode",
+    "bypassPermissions",
+    "--max-turns",
+    "1",
+]
 
 
 def create_sandbox(
@@ -10,52 +30,180 @@ def create_sandbox(
     project_skills: list[dict] | None = None,
     user_skills: list[dict] | None = None,
     plugin_config: dict | None = None,
-) -> str:
-    tmpdir = tempfile.mkdtemp(prefix="agentify-sandbox-")
-    claude_dir = os.path.join(tmpdir, ".claude")
-    os.makedirs(claude_dir, exist_ok=True)
-    claude_json = {"skillUsage": skill_usage or {}}
-    with open(os.path.join(tmpdir, ".claude.json"), "w", encoding="utf-8") as f:
-        import json
+) -> dict:
+    """Build one fresh probe sandbox: a CLAUDE_CONFIG_DIR and a scratch
+    project directory (ARCHITECTURE decision 4 -- probes never run in the
+    user's own repo).
+
+    Call this once per probe. A fresh config directory each time is what
+    keeps the sandbox from poisoning itself (Plan 3: Claude Code writes
+    skillUsage back into the config as probes run).
+    """
+    config_dir = tempfile.mkdtemp(prefix="agentify-sandbox-cfg-")
+    scratch_dir = tempfile.mkdtemp(prefix="agentify-sandbox-project-")
+
+    claude_json = dict(plugin_config or {})
+    claude_json["skillUsage"] = skill_usage or {}
+    with open(os.path.join(config_dir, ".claude.json"), "w", encoding="utf-8") as f:
         json.dump(claude_json, f)
-    if project_skills:
-        for s in project_skills:
-            sdir = os.path.join(claude_dir, "skills", s["name"])
-            os.makedirs(sdir, exist_ok=True)
-            with open(os.path.join(sdir, "SKILL.md"), "w", encoding="utf-8") as f:
-                f.write(s.get("body", ""))
+
+    for s in user_skills or []:
+        sdir = os.path.join(config_dir, "skills", s["name"])
+        os.makedirs(sdir, exist_ok=True)
+        with open(os.path.join(sdir, "SKILL.md"), "w", encoding="utf-8") as f:
+            f.write(generate_skill_md(s["name"], s.get("description", ""), s.get("body", "")))
+
+    for s in project_skills or []:
+        sdir = os.path.join(scratch_dir, ".claude", "skills", s["name"])
+        os.makedirs(sdir, exist_ok=True)
+        with open(os.path.join(sdir, "SKILL.md"), "w", encoding="utf-8") as f:
+            f.write(generate_skill_md(s["name"], s.get("description", ""), s.get("body", "")))
+
+    # (1) REQUIRED per Plan 3: CLAUDE_CONFIG_DIR overrides ~/.claude
+    # including OAuth. Copy the credentials in if they exist; if they
+    # don't (as in every automated test here, which uses the fake
+    # binary), skip gracefully -- no real auth is ever needed to probe.
     credentials = os.path.expanduser("~/.claude/.credentials.json")
     if os.path.exists(credentials):
-        shutil.copy2(credentials, os.path.join(tmpdir, ".credentials.json"))
-        os.chmod(os.path.join(tmpdir, ".credentials.json"), 0o600)
-    return tmpdir
+        dest = os.path.join(config_dir, ".credentials.json")
+        shutil.copy2(credentials, dest)
+        os.chmod(dest, 0o600)
+
+    return {"config_dir": config_dir, "scratch_dir": scratch_dir}
 
 
-def cleanup_sandbox(tmpdir: str) -> None:
-    if os.path.exists(tmpdir):
-        shutil.rmtree(tmpdir, ignore_errors=True)
+def cleanup_sandbox(sandbox: dict) -> None:
+    for key in ("config_dir", "scratch_dir"):
+        path = sandbox.get(key)
+        if path and os.path.exists(path):
+            shutil.rmtree(path, ignore_errors=True)
+
+
+def _kill(proc: subprocess.Popen) -> None:
+    try:
+        proc.kill()
+    except ProcessLookupError:
+        pass
+
+
+def _extract_tool_uses(event: dict) -> list[dict]:
+    if event.get("type") != "assistant":
+        return []
+    message = event.get("message") or {}
+    content = message.get("content") or []
+    return [c for c in content if isinstance(c, dict) and c.get("type") == "tool_use"]
 
 
 def run_probe(
     prompt: str,
-    sandbox_dir: str,
-    flags: str = "",
-    timeout: int = 60,
+    *,
+    claude_bin: str = "claude",
+    skill_usage: dict | None = None,
+    project_skills: list[dict] | None = None,
+    user_skills: list[dict] | None = None,
+    plugin_config: dict | None = None,
+    timeout: float = 60.0,
 ) -> dict:
+    """Run one probe: launch `claude_bin -p <prompt>` with
+    `--output-format stream-json` and the documented probe flags, in a
+    fresh sandbox seeded with `skill_usage`. Read the stream for the first
+    event that carries a tool_use block and kill the process the moment
+    it arrives -- the model is never allowed to actually do the work.
+
+    Returns `{"fired": bool, "skill": str | None, "skills": [...],
+    "wall_clock_s": float, "all_tools": [...]}`. `skills` carries every
+    Skill invocation found in that one event -- several skills can fire
+    in the same assistant turn, which is the source of the collision
+    matrix.
+    """
+    sandbox = create_sandbox(
+        skill_usage=skill_usage,
+        project_skills=project_skills,
+        user_skills=user_skills,
+        plugin_config=plugin_config,
+    )
     env = os.environ.copy()
-    env["CLAUDE_CONFIG_DIR"] = sandbox_dir
-    cmd = f"claude -p {shlex.quote(prompt)} --output-format stream-json {flags}"
+    env["CLAUDE_CONFIG_DIR"] = sandbox["config_dir"]
+    cmd = [*shlex.split(claude_bin), "-p", prompt, "--output-format", "stream-json", *PROBE_FLAGS]
+
+    fired_skills: list[str] = []
+    all_tools: list[str] = []
+    start = time.monotonic()
+
     try:
-        r = subprocess.run(
+        proc = subprocess.Popen(
             cmd,
-            shell=True,
-            capture_output=True,
+            cwd=sandbox["scratch_dir"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=timeout,
+            bufsize=1,
             env=env,
         )
-        return {"exit_code": r.returncode, "stdout": r.stdout, "stderr": r.stderr}
-    except subprocess.TimeoutExpired:
-        return {"exit_code": -1, "error": "timeout"}
     except FileNotFoundError:
-        return {"exit_code": -1, "error": "claude not found"}
+        cleanup_sandbox(sandbox)
+        return {
+            "fired": False,
+            "skill": None,
+            "skills": [],
+            "wall_clock_s": time.monotonic() - start,
+            "all_tools": [],
+            "error": "claude not found",
+        }
+
+    watchdog = threading.Timer(timeout, _kill, args=(proc,))
+    watchdog.start()
+    try:
+        for line in proc.stdout:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            tool_uses = _extract_tool_uses(event)
+            if not tool_uses:
+                continue
+            for tu in tool_uses:
+                name = tu.get("name")
+                all_tools.append(name)
+                if name == "Skill":
+                    tool_input = tu.get("input") or {}
+                    skill_name = (
+                        tool_input.get("skill")
+                        or tool_input.get("name")
+                        or tool_input.get("command")
+                    )
+                    if skill_name:
+                        fired_skills.append(skill_name)
+            break  # kill on the first tool-bearing event, whatever it is
+    finally:
+        watchdog.cancel()
+        _kill(proc)
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+        cleanup_sandbox(sandbox)
+
+    wall_clock_s = time.monotonic() - start
+    return {
+        "fired": bool(fired_skills),
+        "skill": fired_skills[0] if fired_skills else None,
+        "skills": fired_skills,
+        "wall_clock_s": wall_clock_s,
+        "all_tools": all_tools,
+    }
+
+
+def run_generation(prompt: str, *, claude_bin: str = "claude", timeout: float = 60.0) -> str:
+    """Plain (non stream-json) `claude_bin -p <prompt>` call, used for the
+    closed loop's artifact-generation step. Returns stdout, stripped; ""
+    on any failure (binary missing, timeout) so callers can fall back."""
+    cmd = [*shlex.split(claude_bin), "-p", prompt]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except (subprocess.TimeoutExpired, FileNotFoundError, OSError):
+        return ""
+    return r.stdout.strip()

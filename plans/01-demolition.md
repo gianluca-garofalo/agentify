@@ -1,4 +1,6 @@
-> **STATUS: EXECUTED 2026-07-14 — PR #1.**
+> **STATUS: EXECUTED 2026-07-19 — reconciled. Holds, verified against the current codebase (and by
+> an Opus panel review): no MCP server, no `.mdc` anywhere, `mcp/`/`learn/`/`memory.py`/`claudemd.py`
+> gone, builtins return `[]`.**
 
 # Plan 1 — Demolition
 
@@ -192,19 +194,19 @@ no longer exists.
 
 ## Acceptance criteria
 
-- [ ] `pytest` collects and runs (it does not today).
-- [ ] `src/agentify/mcp/`, `learn/`, `memory.py`, `claude/claudemd.py`,
+- [x] `pytest` collects and runs (it does not today).
+- [x] `src/agentify/mcp/`, `learn/`, `memory.py`, `claude/claudemd.py`,
       `examples/basic_usage.py` are gone, with their tests (`test_mcp.py`, `test_learn.py`,
       `test_memory.py`); `models.py` keeps only `VerificationResult` (+ what Task 7 adds).
-- [ ] `pyproject.toml`: no `mcp` dependency; version `0.3.0.dev0`; description no longer claims
+- [x] `pyproject.toml`: no `mcp` dependency; version `0.3.0.dev0`; description no longer claims
       MCP. `agentify --help` shows the five real subcommands, each honest about being unbuilt.
-- [ ] `builtin_skill_definitions()` and `builtin_agent_definitions()` return `[]`.
-- [ ] `write_skills()` → `.claude/skills/<name>/SKILL.md` (a **directory**).
-- [ ] `write_agents()` → `.claude/agents/<name>.md`; no `type:`; **`skills:` retained**.
-- [ ] No code path emits `.mdc`. Assert the **absence**.
-- [ ] `Verifier()` with no checks ⇒ `configured=False`, `passed=False`.
-- [ ] This repo's `.claude/` has no `.mdc`; `CLAUDE.md` claims nothing false.
-- [ ] `ruff check .` clean.
+- [x] `builtin_skill_definitions()` and `builtin_agent_definitions()` return `[]`.
+- [x] `write_skills()` → `.claude/skills/<name>/SKILL.md` (a **directory**).
+- [x] `write_agents()` → `.claude/agents/<name>.md`; no `type:`; **`skills:` retained**.
+- [x] No code path emits `.mdc`. Assert the **absence**.
+- [x] `Verifier()` with no checks ⇒ `configured=False`, `passed=False`.
+- [x] This repo's `.claude/` has no `.mdc`; `CLAUDE.md` claims nothing false.
+- [x] `ruff check .` clean.
 
 ## Report back
 

@@ -1,4 +1,10 @@
-> **STATUS: PARTIAL 2026-07-14 — Task 1 (history rewrite) and Task 5 (metadata) done. PyPI name unresolved; release blocked until PyPI name is settled.**
+> **STATUS: PARTIAL 2026-07-19 — reconciled. Task 5 (packaging metadata) is done. Task 1 (the
+> git-history rewrite) is now N/A: `.git` has been intentionally removed from this project, so
+> there is no history left to preserve, rewrite, or force-push — the whole task is moot, not
+> outstanding. A `build` + `twine check` CI job was added (Task 4, partial — no Trusted-Publishing
+> release workflow exists yet). The PyPI name `agentify` is still taken, so release is still
+> blocked — and the user has deprioritized PyPI for now, so this is not being chased further at
+> present.**
 
 # Plan 9 — Ship: git history, releases, and repo hygiene
 
@@ -118,17 +124,28 @@ inherits this rule.
 ## Acceptance criteria
 
 - [ ] Old history preserved at `archive/v0.2` + `v0.2-archive` tag; new `main` starts with the
-      plans commit; README links the archive.
+      plans commit; README links the archive. — **N/A.** `.git` has been intentionally removed
+      from this project; there is no history to have preserved, and nothing to check here.
 - [ ] Every commit on new `main` is conventional, green, and single-purpose; each plan landed via
-      a PR quoting its acceptance criteria.
+      a PR quoting its acceptance criteria. — **N/A**, same reason: no `.git`, no commits, no PRs
+      to inspect.
 - [ ] No document promises `pip install agentify` while the PyPI name is unresolved; the git
       install line is what quick-starts show. PEP 541 request filed (or explicitly declined, with
-      the chosen dist name recorded in `memory/decisions/`).
-- [ ] CHANGELOG rewritten: phantom 0.3.0 folded into an archived 0.2.x section; new 0.3.0 states
+      the chosen dist name recorded in `memory/decisions/`). — The install-line half holds
+      (README shows the `git+https://` form, not `pip install agentify`). The PEP 541 half does
+      not: no filed request or recorded decline exists in this repo, and PyPI has been
+      deprioritized by the user rather than actively pursued.
+- [x] CHANGELOG rewritten: phantom 0.3.0 folded into an archived 0.2.x section; new 0.3.0 states
       what was broken.
-- [ ] `python -m build` + `twine check` pass in CI; release workflow uses Trusted Publishing.
+- [ ] `python -m build` + `twine check` pass in CI; release workflow uses Trusted Publishing. —
+      The build+twine check half is done (`build-check` job in `.github/workflows/ci.yml`). There
+      is no `release.yml` and no Trusted-Publishing workflow — moot while release is blocked on
+      the PyPI name.
 - [ ] pyproject metadata complete; repo description + topics set; `.gitignore` covers
-      `settings.local.json` and build artifacts.
+      `settings.local.json` and build artifacts. — pyproject metadata (readme, license, keywords,
+      classifiers, `project.urls`) and the `.gitignore` entries are both done. "Repo description +
+      topics set" is not verifiable here: `.git` is gone, so there is no GitHub remote for `gh repo
+      edit` to have acted on.
 
 ## The proof
 

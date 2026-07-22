@@ -36,15 +36,56 @@ def write_cache(cache_dir: str, key: str, result: dict) -> str:
     return path
 
 
+def _first_sentence(text: str, max_len: int = 200) -> str:
+    text = (text or "").strip()
+    if not text:
+        return ""
+    for sep in (".", "\n"):
+        idx = text.find(sep)
+        if idx != -1:
+            candidate = text[:idx].strip()
+            if candidate:
+                return candidate[:max_len]
+    return text[:max_len]
+
+
+_ASK_USER_FALLBACK = (
+    "I'm not sure exactly how to phrase this -- can you help me get "
+    "something done here?"
+)
+
+
 def build_probe_prompt(
-    tier: int,
     skill_name: str,
-    skill_body: str,
+    skill_body: str = "",
+    *,
     vocabulary: list[str] | None = None,
-    user_phrasings: list[str] | None = None,
-) -> str:
-    if tier == 3 and user_phrasings:
-        return user_phrasings[0]
-    if tier == 4 and skill_body:
-        return f"Help me with {skill_name}"
-    return f"I need {skill_name}"
+    organic_openers: list[str] | None = None,
+) -> dict:
+    """Build a probe prompt for `skill_name` without ever mirroring the
+    skill's own name or description (Plan 3's mirror guard -- the
+    description/name cannot also be the test set).
+
+    Tries progressively weaker signal, in priority order:
+      tier 1 -- mined vocabulary phrasings (the user's real words, via
+                `memory.vocab.load_vocabulary`)
+      tier 2 -- organic openers passed in by the caller
+      tier 3 -- the skill BODY (SKILL.md instructions)
+      tier 4 -- a generic ask-the-user fallback, when none of the above
+                exist
+
+    `skill_name` is accepted for logging/interface purposes only and is
+    never interpolated into the returned prompt text.
+
+    Returns `{"prompt": str, "tier": int}` so callers can report which
+    tier actually produced the probe.
+    """
+    del skill_name
+    if vocabulary:
+        return {"prompt": vocabulary[0], "tier": 1}
+    if organic_openers:
+        return {"prompt": organic_openers[0], "tier": 2}
+    body_prompt = _first_sentence(skill_body)
+    if body_prompt:
+        return {"prompt": body_prompt, "tier": 3}
+    return {"prompt": _ASK_USER_FALLBACK, "tier": 4}

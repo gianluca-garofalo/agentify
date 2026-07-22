@@ -44,8 +44,7 @@ def main():
     
     chars_used = budget.get("chars_used", 0)
     budget_chars = budget.get("budget_chars", 1536)
-    mode = budget.get("mode", "unknown")
-    
+
     # Output as percentage for readability
     if budget_chars > 0:
         percentage = int((chars_used / budget_chars) * 100)

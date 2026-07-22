@@ -1,14 +1,26 @@
 import json
 import os
+import re
 import subprocess
+from datetime import datetime, timezone
+
+import frontmatter
 
 
-def enumerate_settings_files(project_dir: str) -> list[dict]:
+DEFAULT_MANAGED_SETTINGS_PATH = "/Library/Application Support/ClaudeCode/managed-settings.json"
+
+
+def enumerate_settings_files(
+    project_dir: str, managed_path: str | None = None
+) -> list[dict]:
     paths = []
+    managed_settings = managed_path or DEFAULT_MANAGED_SETTINGS_PATH
     user_settings = os.path.expanduser("~/.claude/settings.json")
     project_settings = os.path.join(project_dir, ".claude", "settings.json")
     local_settings = os.path.join(project_dir, ".claude", "settings.local.json")
 
+    if os.path.exists(managed_settings):
+        paths.append({"path": managed_settings, "level": "managed"})
     if os.path.exists(user_settings):
         paths.append({"path": user_settings, "level": "user"})
     if os.path.exists(project_settings):
@@ -18,11 +30,14 @@ def enumerate_settings_files(project_dir: str) -> list[dict]:
     return paths
 
 
-def read_settings_precedence(project_dir: str) -> dict:
+def read_settings_precedence(project_dir: str, managed_path: str | None = None) -> dict:
     result = {}
-    files = enumerate_settings_files(project_dir)
-    levels = {"managed": 0, "local": 1, "project": 2, "user": 3}
-    files.sort(key=lambda f: levels.get(f["level"], 99))
+    files = enumerate_settings_files(project_dir, managed_path)
+    # ARCH decision 9: managed > local > project > user. Apply lowest
+    # priority first so a later `.update()` from a higher-priority file
+    # wins; managed policy is applied last and always wins.
+    priority = {"user": 0, "project": 1, "local": 2, "managed": 3}
+    files.sort(key=lambda f: priority.get(f["level"], -1))
     for entry in files:
         try:
             with open(entry["path"], encoding="utf-8") as f:
@@ -35,6 +50,14 @@ def read_settings_precedence(project_dir: str) -> dict:
 
 def get_enabled_plugins(settings: dict) -> dict[str, bool]:
     return settings.get("enabledPlugins", {}) or {}
+
+
+def _read_skill_description(skill_path: str) -> str:
+    try:
+        post = frontmatter.load(skill_path)
+    except (OSError, ValueError, UnicodeDecodeError):
+        return ""
+    return str(post.get("description", "") or "")
 
 
 def enumerate_project_skills(project_dir: str) -> list[dict]:
@@ -51,6 +74,7 @@ def enumerate_project_skills(project_dir: str) -> list[dict]:
                     "source": "project",
                     "path": skill_path,
                     "plugin": None,
+                    "description": _read_skill_description(skill_path),
                 }
             )
     return skills
@@ -70,6 +94,7 @@ def enumerate_user_skills() -> list[dict]:
                     "source": "user",
                     "path": skill_path,
                     "plugin": None,
+                    "description": _read_skill_description(skill_path),
                 }
             )
     return skills
@@ -113,6 +138,7 @@ def _scan_plugin_location(loc: str, plugin_key: str, skills: list):
                         "source": "plugin",
                         "path": spath,
                         "plugin": plugin_key,
+                        "description": _read_skill_description(spath),
                     }
                 )
     plugin_dir_layout = os.path.join(loc, "plugins")
@@ -129,6 +155,7 @@ def _scan_plugin_location(loc: str, plugin_key: str, skills: list):
                                 "source": "plugin",
                                 "path": spath,
                                 "plugin": plugin_key,
+                                "description": _read_skill_description(spath),
                             }
                         )
 
@@ -361,32 +388,50 @@ def enumerate_plugin_commands(settings: dict) -> list[dict]:
     return commands
 
 
-def enumerate_native_flags() -> dict:
-    result = {"flags": [], "slash_commands": []}
+def parse_native_flags(help_text: str) -> list[str]:
+    """Parse the flags out of a `claude --help` transcript.
+
+    Only lines that look like option definitions are considered (leading
+    whitespace then one or more `-x, --long` tokens). Trailing punctuation
+    and bracketed argument placeholders are stripped, and combined
+    `-c, --foo` definitions are split into both flags.
+    """
+    flags: list[str] = []
+    flag_token = re.compile(r"^-{1,2}[A-Za-z][A-Za-z0-9-]*$")
+    for line in help_text.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("-"):
+            continue
+        # only the option-definition portion, before the description
+        head = re.split(r"\s{2,}", stripped, maxsplit=1)[0]
+        for token in head.split(","):
+            token = token.strip().rstrip(".:;)")
+            token = token.split()[0] if token.split() else ""
+            if token and flag_token.match(token) and token not in flags:
+                flags.append(token)
+    return flags
+
+
+# Claude Code's own slash commands are not reliably listed in `claude --help`
+# output across versions; the set is hardcoded rather than scraped from
+# whatever text happens to start with "/" (which produced garbage matches
+# against unrelated prose and example paths).
+KNOWN_SLASH_COMMANDS = ["/insights"]
+
+
+def enumerate_native_flags(claude_bin: str | None = None) -> dict:
+    claude_bin = claude_bin or os.environ.get("AGENTIFY_CLAUDE_BIN", "claude")
+    result = {"flags": [], "slash_commands": list(KNOWN_SLASH_COMMANDS)}
     try:
         r = subprocess.run(
-            ["claude", "--help"],
+            [claude_bin, "--help"],
             capture_output=True,
             text=True,
             timeout=10,
         )
-        for line in r.stdout.splitlines():
-            line = line.strip()
-            if line.startswith("-"):
-                flag = line.split()[0]
-                if flag not in result["flags"]:
-                    result["flags"].append(flag)
-            elif line.startswith("/"):
-                cmd = line.split()[0]
-                if cmd not in result["slash_commands"]:
-                    result["slash_commands"].append(cmd)
-    except (subprocess.SubprocessError, FileNotFoundError):
+        result["flags"] = parse_native_flags(r.stdout)
+    except (subprocess.SubprocessError, OSError):
         pass
-    # Ensure known native commands are included (may not appear in all --help versions)
-    known_commands = ["/insights"]
-    for cmd in known_commands:
-        if cmd not in result["slash_commands"]:
-            result["slash_commands"].append(cmd)
     return result
 
 
@@ -394,31 +439,77 @@ def enumerate_skill_overrides(settings: dict) -> dict[str, str]:
     return settings.get("skillOverrides", {}) or {}
 
 
+def _parse_last_used(ts: str) -> datetime | None:
+    if not ts:
+        return None
+    try:
+        dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+    except ValueError:
+        try:
+            dt = datetime.strptime(ts[:10], "%Y-%m-%d")
+        except ValueError:
+            return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def skill_listing_score(count: int, last_used: str, now: datetime) -> float:
+    """score = usageCount * max(0.5 ** (daysSinceLastUse / 7), 0.1); 0 if never used."""
+    if not count:
+        return 0.0
+    dt = _parse_last_used(last_used)
+    if dt is None:
+        days_since = 0.0
+    else:
+        days_since = max((now - dt).total_seconds() / 86400.0, 0.0)
+    return count * max(0.5 ** (days_since / 7.0), 0.1)
+
+
 def compute_listing_budget_rank(
     skills: list[dict],
     skill_usage: dict[str, dict],
     budget_chars: int = 1536,
-):
-    budget_mode = "fits"
-    chars_used = 0
+    now: datetime | None = None,
+) -> dict:
+    now = now or datetime.now(timezone.utc)
     scored = []
     for s in skills:
         name = s["name"]
+        is_builtin = s.get("source") == "builtin"
         usage = skill_usage.get(name, {})
         count = usage.get("usageCount", 0) or 0
-        last_used = usage.get("lastUsedAt", "")
-        scored.append({"name": name, "count": count, "last_used": last_used})
-    scored_sorted = sorted(scored, key=lambda x: x["count"], reverse=True)
-    for s in scored_sorted:
-        desc_chars = 100
-        if chars_used + desc_chars > budget_chars:
-            budget_mode = "priority"
-            break
-        chars_used += desc_chars
-    if chars_used == 0:
-        budget_mode = "fits"
+        last_used = usage.get("lastUsedAt", "") or ""
+        desc_chars = len(s.get("description", "") or "")
+        scored.append(
+            {
+                "name": name,
+                "score": skill_listing_score(count, last_used, now),
+                "desc_chars": desc_chars,
+                "is_builtin": is_builtin,
+            }
+        )
+
+    # builtins are exempt: always shown in full, never counted against budget.
+    rankable = [s for s in scored if not s["is_builtin"]]
+    rankable.sort(key=lambda x: x["score"], reverse=True)
+
+    chars_used = 0
+    demoted = []
+    for s in rankable:
+        if chars_used + s["desc_chars"] <= budget_chars:
+            chars_used += s["desc_chars"]
+        else:
+            demoted.append(s["name"])
+
+    # over budget always reports "priority" (matches ARCH/Plan 0-C and
+    # trigger.diagnose_result's mode=="priority" check) regardless of
+    # whether some or all rankable skills were demoted.
+    mode = "priority" if demoted else "fits"
+
     return {
         "chars_used": chars_used,
         "budget_chars": budget_chars,
-        "mode": budget_mode,
+        "mode": mode,
+        "demoted": demoted,
     }

@@ -1,4 +1,9 @@
-> **STATUS: BLOCKED 2026-07-14 — `claude` binary not installed on this machine. Experiment Zero cannot be run without it. Plans 3 and 5 scaffolding is built but cannot be validated until a machine with `claude` runs the gate.**
+> **STATUS: BLOCKED 2026-07-19 — reconciled. The earlier reason no longer holds: the `claude` binary
+> (v2.1.205) is installed on this machine. Experiment Zero and Experiments A–C have deliberately
+> NOT been run — probes cost the user's OAuth quota (Rule 6), and running them speculatively here
+> would have spent that quota before the user could validate on a real project of their own
+> choosing. No `memory/decisions/probe-flags.md` or `probe-model.md` verdict exists. Plans 3 and 5
+> remain gated on this until the user runs the gate themselves.**
 
 # Plan 0 — The validity gate
 
@@ -150,6 +155,9 @@ has never been observed."** Silently untested is not acceptable.
   nature — the watchdog should invalidate it when the user's default model changes.
 
 ## Acceptance criteria
+
+**None of the boxes below are checked. They await a real `claude` run by the user — deliberately
+deferred, not attempted and failed.**
 
 - [ ] **Experiment Zero run first**: the working probe flag set is established on the installed
       CLI and written to `memory/decisions/probe-flags.md` — or the "no arm fires" stop verdict is

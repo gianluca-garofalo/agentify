@@ -22,7 +22,7 @@ class SkillInfo(BaseModel):
     invocation: dict[str, int] = {}
     firing_mode: str = "unknown"
     listing: str = "unknown"
-    override: str | None = None
+    override: str | bool | None = None
     fixable_by: list[str] = []
 
 

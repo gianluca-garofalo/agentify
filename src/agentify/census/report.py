@@ -1,5 +1,10 @@
 from datetime import datetime, timezone
 
+from agentify.census.classify import (
+    classify_firing_mode,
+    classify_invocations,
+    classify_listing_status,
+)
 from agentify.models import (
     CensusResult,
     SkillInfo,
@@ -52,7 +57,6 @@ def build_census(
         )
     all_skills = (project_skills or []) + (user_skills or []) + (plugin_skills or [])
     seen = set()
-    from agentify.census.classify import classify_firing_mode
     for s in all_skills:
         name = s["name"]
         if name in seen:
@@ -64,31 +68,67 @@ def build_census(
         if s["source"] in ("project", "user"):
             fixable.append("rewrite")
         fixable.append("override")
-        
-        # Classify firing mode using classify_firing_mode
+
         firing_mode = "unknown"
+        invocation = {"user": 0, "model": 0, "unclassifiable": 0}
         if sessions is not None:
-            firing_mode = classify_firing_mode(
-                name,
-                (transcript_attributions or {}).get(name, []),
-                sessions
-            )
+            fire_records = (transcript_attributions or {}).get(name, [])
+            firing_mode = classify_firing_mode(name, fire_records, sessions)
+            invocation = classify_invocations(name, fire_records, sessions)
         elif fires == 0:
             firing_mode = "never"
-            
+
+        is_builtin = s["source"] == "builtin"
+        usage_entry = (merged_usage or {}).get(name, {})
+        listing = classify_listing_status(name, usage_entry, budget or {}, is_builtin)
+
         skill_info = SkillInfo(
             name=name,
             source=s["source"],
             plugin=s.get("plugin"),
             path=s.get("path"),
             fires=fires,
-            invocation={"user": 0, "model": 0, "unclassifiable": 0},
+            invocation=invocation,
             firing_mode=firing_mode,
-            listing="full",
+            listing=listing,
             override=override,
             fixable_by=fixable,
         )
         result.skills.append(skill_info)
+
+    # fired-but-absent: attributed in transcripts but not backed by any
+    # enumerated project/user/plugin skill file. This may mean the skill was
+    # removed, or that it is a builtin — Claude Code's compiled-in skills
+    # have no file surface, so their count and names cannot be enumerated
+    # (see Plan 2 A4); we do not fabricate a builtin list here.
+    fired_but_absent = []
+    for name, records in (transcript_attributions or {}).items():
+        if name in seen:
+            continue
+        seen.add(name)
+        fired_but_absent.append(name)
+        fires = len(records)
+        firing_mode = "unknown"
+        invocation = {"user": 0, "model": 0, "unclassifiable": 0}
+        if sessions is not None:
+            firing_mode = classify_firing_mode(name, records, sessions)
+            invocation = classify_invocations(name, records, sessions)
+        elif fires == 0:
+            firing_mode = "never"
+        result.skills.append(
+            SkillInfo(
+                name=name,
+                source="fired-but-absent",
+                plugin=None,
+                path=None,
+                fires=fires,
+                invocation=invocation,
+                firing_mode=firing_mode,
+                listing="hidden",
+                override=(skill_overrides or {}).get(name),
+                fixable_by=[],
+            )
+        )
     all_agents = (project_agents or []) + (user_agents or []) + (plugin_agents or [])
     seen_agents = set()
     for a in all_agents:
@@ -121,54 +161,123 @@ def build_census(
         )
     for h in plugin_hooks or []:
         result.hooks.append(h)
-    if warnings:
-        result.warnings = warnings
+
+    all_warnings = list(warnings or [])
+    if fired_but_absent:
+        all_warnings.append(
+            "fired in transcripts but no longer installed anywhere: "
+            + ", ".join(sorted(fired_but_absent))
+            + " (removed, or a builtin — builtins have no file and cannot be"
+            " enumerated; use skillOverrides to control them)"
+        )
+    if all_warnings:
+        result.warnings = all_warnings
     return result
 
 
-def render_status_text(result: CensusResult) -> str:
+_TABLE_HEADER = f"{'SKILL':<22} {'SOURCE':<18} {'FIRED':<7} {'LISTING':<11} FIXABLE BY"
+
+
+def _render_skill_row(s: SkillInfo) -> str:
+    fixable = " | ".join(s.fixable_by) if s.fixable_by else "—"
+    return f"{s.name:<22} {s.source:<18} {s.fires:<7} {s.listing:<11} {fixable}"
+
+
+def _render_section(title: str, skills: list[SkillInfo]) -> list[str]:
+    lines = [title, _TABLE_HEADER, "-" * len(_TABLE_HEADER)]
+    if not skills:
+        lines.append("  (none)")
+    else:
+        lines.extend(_render_skill_row(s) for s in skills)
+    return lines
+
+
+def render_status_text(census: CensusResult, *, team: bool = False) -> str:
     lines = []
-    if result.coverage:
-        c = result.coverage
+    if census.coverage:
+        c = census.coverage
         lines.append(
             f"Coverage: {c.from_} to {c.to}, {c.sessions} sessions"
+            " (Claude Code deletes session files after cleanupPeriodDays,"
+            " default 30 days — these counts reflect roughly that window,"
+            " not all-time usage)"
         )
+    else:
+        lines.append("Coverage: no transcript history found")
     lines.append("")
-    lines.append(f"{'SKILL':<25} {'SOURCE':<18} {'FIRED':<8} {'LISTING':<12}")
-    lines.append("-" * 63)
-    for s in result.skills:
-        lines.append(
-            f"{s.name:<25} {s.source:<18} {s.fires:<8} {s.listing:<12}"
-        )
-    if result.hooks:
+
+    # THIS PROJECT (this repo's own skills) vs YOUR MACHINE (everything
+    # machine-global: user skills, plugins, builtins, fired-but-absent).
+    project_skills = [s for s in census.skills if s.source == "project"]
+    machine_skills = [s for s in census.skills if s.source != "project"]
+
+    lines.extend(_render_section("THIS PROJECT", project_skills))
+    lines.append("")
+    lines.extend(_render_section("YOUR MACHINE", machine_skills))
+    lines.append("")
+
+    fired_at_least_once = [s for s in census.skills if s.fires > 0]
+    total = len(census.skills)
+    lines.append(
+        f"Healthy: {len(fired_at_least_once)}/{total} skills have fired at least once"
+        " (known passively, from deduplicated transcript attributions — no probe run)."
+    )
+
+    if census.hooks:
         lines.append("")
         lines.append("PLUGIN HOOKS:")
-        for h in result.hooks:
+        for h in census.hooks:
             lines.append(
                 f"  {h.get('plugin', '?')}: {h.get('description', h.get('event', '?'))}"
             )
-    if result.warnings:
+    if census.warnings:
         lines.append("")
         lines.append("WARNINGS:")
-        for w in result.warnings:
+        for w in census.warnings:
             lines.append(f"  - {w}")
-    lb = result.listing_budget
+    lb = census.listing_budget
     lines.append(
         f"\nlisting: {lb.chars_used} chars vs {lb.budget_chars} budget — {lb.mode}"
     )
+
+    if team:
+        lines.append("")
+        lines.append("TEAM POLICY (committable .claude/settings.json skillOverrides):")
+        overridden = [s for s in project_skills if s.override is not None]
+        if not overridden:
+            lines.append("  (no skillOverrides set on project skills)")
+        else:
+            for s in overridden:
+                lines.append(f"  {s.name}: {_render_override_value(s.override)}")
+
     return "\n".join(lines)
 
 
-def status_human(project_dir: str, census: CensusResult) -> str:
-    header = "SKILLS                SOURCE           FIRED  LISTING     FIXABLE BY"
-    sep = "-" * len(header)
-    rows = []
+def _render_override_value(value: str | bool | None) -> str:
+    if isinstance(value, bool):
+        return "on" if value else "off"
+    return str(value)
+
+
+def render_list(census: CensusResult) -> str:
+    lines = ["SKILLS"]
+    if not census.skills:
+        lines.append("  (none)")
     for s in census.skills:
-        fixable = " | ".join(s.fixable_by) if s.fixable_by else "—"
-        rows.append(
-            f"{s.name:<20} {s.source:<16} {str(s.fires):<6} {s.listing:<12} {fixable}"
-        )
-    return "\n".join([header, sep] + rows)
+        invocable = s.source in ("project", "user", "plugin")
+        invoke = f"/{s.name}" if invocable else f"{s.name} (model-invoked only)"
+        lines.append(f"  {s.name:<22} {s.source:<18} invoke: {invoke}")
+
+    lines.append("")
+    lines.append("COMMANDS")
+    if not census.commands:
+        lines.append("  (none)")
+    for c in census.commands:
+        name = c.get("name") if isinstance(c, dict) else getattr(c, "name", "?")
+        source = c.get("source") if isinstance(c, dict) else getattr(c, "source", "?")
+        lines.append(f"  /{name:<21} {source}")
+
+    return "\n".join(lines)
 
 
 def status_json(census: CensusResult) -> str:

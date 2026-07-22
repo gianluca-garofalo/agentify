@@ -18,6 +18,14 @@ def _find_transcript_files(corpus_root: str) -> list[str]:
     return files
 
 
+def _cwd_excluded(cwd: str, exclude_cwd: str | None) -> bool:
+    if not exclude_cwd or not cwd:
+        return False
+    norm_cwd = os.path.normpath(cwd)
+    norm_exclude = os.path.normpath(exclude_cwd)
+    return norm_cwd == norm_exclude or norm_cwd.startswith(norm_exclude + os.sep)
+
+
 def iter_transcripts(corpus_root: str, exclude_cwd: str | None = None):
     for path in _find_transcript_files(corpus_root):
         for entry in _parse_transcript_file(path, exclude_cwd):
@@ -26,6 +34,7 @@ def iter_transcripts(corpus_root: str, exclude_cwd: str | None = None):
 
 def _parse_transcript_file(path: str, exclude_cwd: str | None = None):
     session_id = os.path.splitext(os.path.basename(path))[0]
+    index = 0
     with open(path, encoding="utf-8") as f:
         for line in f:
             line = line.strip()
@@ -36,10 +45,11 @@ def _parse_transcript_file(path: str, exclude_cwd: str | None = None):
             except json.JSONDecodeError:
                 continue
             cwd = record.get("cwd", "") or ""
-            if exclude_cwd and cwd and exclude_cwd in cwd:
+            if _cwd_excluded(cwd, exclude_cwd):
                 continue
             yield {
                 "session_id": session_id,
+                "index": index,
                 "cwd": cwd,
                 "timestamp": record.get("timestamp", ""),
                 "type": record.get("type", ""),
@@ -49,6 +59,7 @@ def _parse_transcript_file(path: str, exclude_cwd: str | None = None):
                 "tool_results": record.get("tool_results", []) or [],
                 "attributionSkills": record.get("attributionSkills", []) or [],
             }
+            index += 1
 
 
 def collect_attributions(
@@ -65,9 +76,10 @@ def collect_attributions(
                     "session_id": entry["session_id"],
                     "cwd": entry["cwd"],
                     "timestamp": entry.get("timestamp", ""),
+                    "index": entry.get("index"),
                 }
             )
-    return dict(attr_sessions)
+    return {name: deduplicate_spans(records) for name, records in attr_sessions.items()}
 
 
 def _skill_attributions(corpus_root: str, exclude_cwd: str | None = None):
@@ -95,7 +107,12 @@ def deduplicate_spans(records: list[dict]) -> list[dict]:
     seen = set()
     result = []
     for r in records:
-        key = (r.get("session_id", ""), r.get("timestamp", ""))
+        session_id = r.get("session_id", "")
+        timestamp = r.get("timestamp", "")
+        if timestamp:
+            key = (session_id, timestamp)
+        else:
+            key = (session_id, timestamp, r.get("index"))
         if key not in seen:
             seen.add(key)
             result.append(r)

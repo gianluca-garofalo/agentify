@@ -1,4 +1,8 @@
-> **STATUS: EXECUTED 2026-07-14 — PR #2.**
+> **STATUS: EXECUTED 2026-07-19 — reconciled after rework. Settings precedence fixed
+> (managed > local > project > user), span-dedup wired, the firing-mode classifier fails safe on
+> ambiguous timestamps, listing-status/budget-decay wired, the invocation split (user/model/
+> unclassifiable) is populated, native-flag parsing cleaned up, `fired-but-absent` emitted. One
+> honest limitation remains open — see the unticked box below.**
 
 # Plan 2 — Census
 
@@ -288,20 +292,22 @@ AGENTS / COMMANDS / MCP SERVERS / PLUGIN HOOKS
 
 ## Acceptance criteria
 
-- [ ] Plugin skills from `enabledPlugins` + `known_marketplaces.json`, **not a glob**. Both layouts.
+- [x] Plugin skills from `enabledPlugins` + `known_marketplaces.json`, **not a glob**. Both layouts.
       Stale `cache/` distrusted. **Settings precedence specified** across all four files.
-- [ ] **Plugin agents, commands, and hooks enumerated.** `attributionAgent` is the *larger* channel.
-- [ ] Builtins reported; **their count is measured, not guessed.**
-- [ ] **Claude Code's own flags and slash commands enumerated** — Plan 4's "don't propose what exists"
+- [x] **Plugin agents, commands, and hooks enumerated.** `attributionAgent` is the *larger* channel.
+- [ ] Builtins reported; **their count is measured, not guessed.** — Still open: Claude Code's
+      compiled-in skills have no file surface at all, so there is nothing to enumerate or count.
+      This is a hard limit, not a missed task — see README "Honest limits".
+- [x] **Claude Code's own flags and slash commands enumerated** — Plan 4's "don't propose what exists"
       rule is unenforceable without this. **`/insights` is in the inventory.**
-- [ ] `skillOverrides` enumerated and offered as the universal write path.
-- [ ] `skillUsage` keys **merged** (bare + namespaced), and its per-repo blindness worked around via
+- [x] `skillOverrides` enumerated and offered as the universal write path.
+- [x] `skillUsage` keys **merged** (bare + namespaced), and its per-repo blindness worked around via
       transcripts.
-- [ ] `fired-but-absent`, `capped`, `dropped` are states. Budget status computed with no LLM call.
-- [ ] Own parser; spans deduped; `cwd` read from records; **agentify's own sessions excluded.**
-- [ ] User-invoked detection matches expanded bodies and prose, not `/name`; unclassifiable counted;
+- [x] `fired-but-absent`, `capped`, `dropped` are states. Budget status computed with no LLM call.
+- [x] Own parser; spans deduped; `cwd` read from records; **agentify's own sessions excluded.**
+- [x] User-invoked detection matches expanded bodies and prose, not `/name`; unclassifiable counted;
       **no bias toward either answer.**
-- [ ] Read-only. No causal claim. No cost figure. No unmeasured number.
+- [x] Read-only. No causal claim. No cost figure. No unmeasured number.
 
 ## The proof
 

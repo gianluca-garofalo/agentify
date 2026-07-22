@@ -78,12 +78,18 @@ in — always named explicitly, never an empty result) · `2` gate failure (`mem
 
 ### `agentify status --json` (Plan 2 output, Plan 3/4 input)
 
+**Shipped key names (machine wins — A2-6):** the implementation emits `schema_version` (not
+`schema`) and `from_` (not `from`), because `from` is a reserved word and `schema` collided with
+a pydantic-adjacent convention when this was implemented. This file previously pinned `schema`/
+`from`; those were never shipped. Treat the block below as accurate to the actual output —
+consumers and tests use `schema_version`/`from_`.
+
 ```jsonc
 {
-  "schema": "agentify.census/1",
+  "schema_version": "agentify.census/1",
   "generated_at": "2026-07-14T12:00:00Z",
   "coverage": {                            // transcripts expire (cleanupPeriodDays, default 30):
-    "from": "2026-06-17", "to": "2026-07-14", "sessions": 92   // every count is windowed — say so
+    "from_": "2026-06-17", "to": "2026-07-14", "sessions": 92   // every count is windowed — say so
   },
   "skills": [{
     "name": "commit",
@@ -223,6 +229,31 @@ Body: human-readable markdown. [[wikilinks]] by id.
     agentify still never deletes. A nudge is one line, once — never repeated in consecutive
     sessions for the same finding (memory records that it was shown). Monitoring is opt-in,
     silent when healthy, and removable with one command.
+
+## Implementation status vs. this file's decisions (Round 2 honesty check)
+
+This file describes the intended design; some of it is not built yet. Recorded here rather than
+silently left to be discovered:
+
+- **Decision 10's deploy-and-watch path does not exist.** There is no code that applies a rewrite
+  with consent and scores it against real usage over time instead of a probe. Every rewrite —
+  including of an already-dead skill — goes back through the probe engine (`sandbox.run_probe`)
+  today.
+- **`probes.py` has no checkpoint/resume.** A live `test`/`fix` run that is interrupted starts
+  over; there is no partial-run state saved and reloaded.
+- **Decision 11's probe-model experiment is blocked.** No `memory/decisions/probe-model.md`
+  verdict has been written on this machine, and Plan 0's "Experiment Zero" (validating which flag
+  set makes the installed CLI auto-trigger skills headlessly at all) has not produced a
+  `probe-flags.md` either — see "Known ecosystem risk" below. Every probe today runs with
+  `PROBE_FLAGS` (`sandbox.py`) and the user's default model, unvalidated, and every score is
+  reported as an upper bound rather than a confirmed firing rate.
+- **Cohort scheduling (`trigger.py`) is `O(skills)`, not `O(prompts)`.** It runs roughly one
+  cohort probe per untested skill rather than packing several skills' worth of signal into fewer
+  prompts. The collision matrix this produces is real and correct; it just costs more quota per
+  run than the leaner design implied elsewhere in this file.
+- **Builtins are still not enumerable.** Claude Code's compiled-in skills have no file surface;
+  agentify can flag a `fired-but-absent` attribution but cannot list, count, or fix them. This was
+  always expected to be a hard limit (see A9 in the fix ledger), not a gap to close.
 
 ## Who produces what for whom
 

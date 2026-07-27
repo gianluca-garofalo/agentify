@@ -18,8 +18,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: uv pip install -e ".[dev]"
-      - run: pytest
+      - run: uv pip install --system -e ".[dev]"
+      - run: python -m pytest
       - run: ruff check .
 
   number-enforcement:
@@ -30,7 +30,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: uv pip install -e ".[dev]"
+      - run: uv pip install --system -e ".[dev]"
       - name: Smoke-run measurements against fixture corpus
         run: |
           for script in plans/measurements/*.py; do
@@ -76,7 +76,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: uv pip install build twine
+      - run: uv pip install --system build twine
       - name: Build sdist + wheel (non-publishing)
         run: python -m build
       - name: Validate package metadata/long description
@@ -90,7 +90,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: uv pip install -e ".[dev]"
+      - run: uv pip install --system -e ".[dev]"
       - name: Run census on fixture corpus
         run: |
-          python -m agentify status --json --corpus tests/fixtures/corpus/
+          python -m agentify --corpus tests/fixtures/corpus/ status --json

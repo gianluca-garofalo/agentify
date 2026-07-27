@@ -127,7 +127,7 @@ def run_suggest(
         }
 
     memory_dir = os.path.join(project_dir, ".agentify", "memory")
-    
+
     # Get rejected proposals from memory (don't re-propose)
     rejected_proposals = []
     if os.path.isdir(os.path.join(memory_dir, "proposals")):
@@ -139,7 +139,7 @@ def run_suggest(
             ]
         except Exception:
             pass
-    
+
     # Build inventory context from memory if available
     inventory_entries = []
     if os.path.isdir(os.path.join(memory_dir, "inventory")):
@@ -147,7 +147,7 @@ def run_suggest(
             inventory_entries = list_entries(project_dir, "inventory")
         except Exception:
             pass
-    
+
     # Add native/builtin info if provided
     if census_data:
         native = census_data.get("native", {})
@@ -157,7 +157,7 @@ def run_suggest(
                 "body": f"Native flags: {', '.join(native.get('flags', [])[:5])}; "
                         f"Slash commands: {', '.join(native.get('slash_commands', [])[:5])}",
             })
-    
+
     # Build the prompt
     prompt = build_suggest_prompt(
         openers,
@@ -165,7 +165,7 @@ def run_suggest(
         rejected_proposals,
         census_json=json.dumps(census_data) if census_data else None,
     )
-    
+
     # Call the LLM
     candidates = []
     result_text, offline_reason = _call_claude_suggest(prompt, claude_bin=claude_bin)
@@ -357,7 +357,7 @@ def write_hint_to_claude_md(project_dir: str, hint_text: str) -> bool:
     Returns True if successful.
     """
     claude_md_path = os.path.join(project_dir, "CLAUDE.md")
-    
+
     # Check if CLAUDE.md exists
     if not os.path.exists(claude_md_path):
         # Create one with the hints block
@@ -373,14 +373,14 @@ def write_hint_to_claude_md(project_dir: str, hint_text: str) -> bool:
             return True
         except OSError:
             return False
-    
+
     # Read existing file
     try:
         with open(claude_md_path, "r") as f:
             content = f.read()
     except OSError:
         return False
-    
+
     # Check if hints block exists
     if "<!-- agentify:hints -->" not in content:
         # Add the hints block after the first heading or at the end
@@ -416,7 +416,7 @@ def write_hint_to_claude_md(project_dir: str, hint_text: str) -> bool:
                 return False
         else:
             return False
-    
+
     # Write back
     try:
         with open(claude_md_path, "w") as f:

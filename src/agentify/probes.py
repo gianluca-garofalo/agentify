@@ -11,7 +11,8 @@ def probe_cache_key(
     prompt: str,
     state_spec: str = "",
 ) -> str:
-    data = f"{description}|{body}|{sorted(cohort_skills)}|{json.dumps(skill_usage, sort_keys=True)}|{prompt}|{state_spec}"
+    usage_str = json.dumps(skill_usage, sort_keys=True)
+    data = f"{description}|{body}|{sorted(cohort_skills)}|{usage_str}|{prompt}|{state_spec}"
     return hashlib.sha256(data.encode()).hexdigest()[:16]
 
 

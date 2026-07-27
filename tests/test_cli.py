@@ -623,3 +623,43 @@ def test_python_dash_m_agentify_status_json(tmp_path):
     assert result.returncode == 0, result.stderr
     data = json.loads(result.stdout)
     assert "skills" in data
+
+
+def test_cli_global_arguments_positioning(tmp_path, capsys, monkeypatch):
+    # Test that global arguments like --corpus and --project-dir work both before and after subcommands
+    project_dir = tmp_path / "proj"
+    project_dir.mkdir()
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+
+    # Stub main._build_census to check what was parsed
+    original_build_census = main._build_census
+    captured_args = []
+
+    def stub_build_census(proj_dir, corp_root):
+        captured_args.append((proj_dir, corp_root))
+        return original_build_census(proj_dir, corp_root)
+
+    monkeypatch.setattr(main, "_build_census", stub_build_census)
+
+    # 1. Before subcommand: python -m agentify --project-dir <proj> --corpus <corp> status
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["agentify", "--project-dir", str(project_dir), "--corpus", str(corpus), "status", "--json"],
+    )
+    main.main()
+    assert len(captured_args) == 1
+    assert captured_args[0] == (str(project_dir), str(corpus))
+
+    captured_args.clear()
+
+    # 2. After subcommand: python -m agentify status --json --project-dir <proj> --corpus <corp>
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["agentify", "status", "--json", "--project-dir", str(project_dir), "--corpus", str(corpus)],
+    )
+    main.main()
+    assert len(captured_args) == 1
+    assert captured_args[0] == (str(project_dir), str(corpus))

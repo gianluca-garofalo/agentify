@@ -643,7 +643,11 @@ def test_cli_global_arguments_positioning(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr(main, "_build_census", stub_build_census)
 
     # 1. Before subcommand: python -m agentify --project-dir <proj> --corpus <corp> status
-    monkeypatch.setattr(sys, "argv", ["agentify", "--project-dir", str(project_dir), "--corpus", str(corpus), "status", "--json"])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["agentify", "--project-dir", str(project_dir), "--corpus", str(corpus), "status", "--json"],
+    )
     main.main()
     assert len(captured_args) == 1
     assert captured_args[0] == (str(project_dir), str(corpus))
@@ -651,7 +655,11 @@ def test_cli_global_arguments_positioning(tmp_path, capsys, monkeypatch):
     captured_args.clear()
 
     # 2. After subcommand: python -m agentify status --json --project-dir <proj> --corpus <corp>
-    monkeypatch.setattr(sys, "argv", ["agentify", "status", "--json", "--project-dir", str(project_dir), "--corpus", str(corpus)])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["agentify", "status", "--json", "--project-dir", str(project_dir), "--corpus", str(corpus)],
+    )
     main.main()
     assert len(captured_args) == 1
     assert captured_args[0] == (str(project_dir), str(corpus))

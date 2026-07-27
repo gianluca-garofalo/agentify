@@ -24,24 +24,24 @@ def main():
     parser.add_argument("--corpus", default=None)
     parser.add_argument("--record", action="store_true")
     args = parser.parse_args()
-    
+
     project_dir = args.project_dir
     settings = read_settings_precedence(project_dir)
-    
+
     project_skills = enumerate_project_skills(project_dir)
     user_skills = enumerate_user_skills()
     plugin_skills = enumerate_plugin_skills(settings)
-    
+
     all_skills = project_skills + user_skills + plugin_skills
-    
+
     # Get skill usage
     raw_usage = load_skill_usage()
     skill_names = [s["name"] for s in all_skills]
     merged_usage = merge_skill_usage(raw_usage, skill_names)
-    
+
     # Compute budget
     budget = compute_listing_budget_rank(all_skills, merged_usage)
-    
+
     chars_used = budget.get("chars_used", 0)
     budget_chars = budget.get("budget_chars", 1536)
 
@@ -50,10 +50,10 @@ def main():
         percentage = int((chars_used / budget_chars) * 100)
     else:
         percentage = 0
-    
+
     output = f"{percentage}%"
     print(output)
-    
+
     if args.record:
         _record(percentage, budget, args.corpus or os.path.expanduser("~/.claude/projects"))
 
@@ -68,7 +68,7 @@ def _record(percentage, budget, corpus):
                 data = json.load(f)
             except json.JSONDecodeError:
                 data = {}
-    
+
     data["listing_budget"] = {
         "value": percentage,
         "script": "listing_budget.py",
@@ -76,7 +76,7 @@ def _record(percentage, budget, corpus):
         "corpus": corpus,
         "breakdown": budget,
     }
-    
+
     with open(path, "w") as f:
         json.dump(data, f, indent=2)
 

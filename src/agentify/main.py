@@ -538,7 +538,9 @@ def main() -> None:
 
     sub = parser.add_subparsers(dest="command", required=True)
 
-    status_p = sub.add_parser("status", parents=[sub_parent], help="Census: inventory skills, agents, plugins, and usage")
+    status_p = sub.add_parser(
+        "status", parents=[sub_parent], help="Census: inventory skills, agents, plugins, and usage"
+    )
     status_p.add_argument("--json", action="store_true")
     status_p.add_argument("--team", action="store_true")
 

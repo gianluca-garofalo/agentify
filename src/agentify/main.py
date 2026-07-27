@@ -526,13 +526,23 @@ def main() -> None:
     )
     parser.add_argument("--corpus", default=None, help="Transcript root override")
 
+    # Define a sub-parent parser so subcommand parsers also accept global flags without overriding parsed values
+    sub_parent = argparse.ArgumentParser(add_help=False)
+    sub_parent.add_argument("--verbose", "-v", action="store_true", default=argparse.SUPPRESS)
+    sub_parent.add_argument(
+        "--project-dir",
+        default=argparse.SUPPRESS,
+        help="Project directory (default: cwd)",
+    )
+    sub_parent.add_argument("--corpus", default=argparse.SUPPRESS, help="Transcript root override")
+
     sub = parser.add_subparsers(dest="command", required=True)
 
-    status_p = sub.add_parser("status", help="Census: inventory skills, agents, plugins, and usage")
+    status_p = sub.add_parser("status", parents=[sub_parent], help="Census: inventory skills, agents, plugins, and usage")
     status_p.add_argument("--json", action="store_true")
     status_p.add_argument("--team", action="store_true")
 
-    test_p = sub.add_parser("test", help="Trigger test: probe whether skills fire")
+    test_p = sub.add_parser("test", parents=[sub_parent], help="Trigger test: probe whether skills fire")
     test_p.add_argument("skills", nargs="*")
     test_p.add_argument("--new")
     test_p.add_argument("--all", action="store_true")
@@ -547,28 +557,28 @@ def main() -> None:
         help="all (default): include host user/plugin skills; project: project skills only",
     )
 
-    suggest_p = sub.add_parser("suggest", help="Suggest new skills from your history")
+    suggest_p = sub.add_parser("suggest", parents=[sub_parent], help="Suggest new skills from your history")
     suggest_p.add_argument("--json", action="store_true")
 
-    memory_p = sub.add_parser("memory", help="Manage agentify's memory")
+    memory_p = sub.add_parser("memory", parents=[sub_parent], help="Manage agentify's memory")
     memory_p.add_argument("lint", nargs="?", help="Lint memory entries")
     memory_p.add_argument("--fix", action="store_true")
 
-    sub.add_parser("list", help="List commands and skills")
+    sub.add_parser("list", parents=[sub_parent], help="List commands and skills")
 
     enable_p = sub.add_parser(
-        "enable", help="Enable the session-start pulse (default scope: local, uncommitted)"
+        "enable", parents=[sub_parent], help="Enable the session-start pulse (default scope: local, uncommitted)"
     )
     enable_p.add_argument("--user", action="store_true")
     enable_p.add_argument("--project", action="store_true")
     enable_p.add_argument("--local", action="store_true")
 
-    disable_p = sub.add_parser("disable", help="Disable the session-start pulse")
+    disable_p = sub.add_parser("disable", parents=[sub_parent], help="Disable the session-start pulse")
     disable_p.add_argument("--user", action="store_true")
     disable_p.add_argument("--project", action="store_true")
     disable_p.add_argument("--local", action="store_true")
 
-    pulse_p = sub.add_parser("pulse", help="SessionStart hook — free, fast, one line")
+    pulse_p = sub.add_parser("pulse", parents=[sub_parent], help="SessionStart hook — free, fast, one line")
     pulse_p.add_argument(
         "--scope",
         choices=["all", "project"],
@@ -576,7 +586,7 @@ def main() -> None:
         help="all (default): snapshot host user/plugin skills too; project: project skills only",
     )
 
-    fix_p = sub.add_parser("fix", help="Closed loop: generate, test, and deliver a skill")
+    fix_p = sub.add_parser("fix", parents=[sub_parent], help="Closed loop: generate, test, and deliver a skill")
     fix_p.add_argument("skill")
     fix_p.add_argument("--max-retries", type=int, default=3)
     fix_p.add_argument("--json", action="store_true")

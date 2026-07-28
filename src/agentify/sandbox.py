@@ -222,9 +222,19 @@ def run_probe(
                 continue
 
             event_type = event.get("type") or event.get("event") or ""
-            if "SubagentStart" in str(event_type) or event.get("subagent_start") or "subagentstart" in str(event_type).lower():
+            is_start = (
+                "SubagentStart" in str(event_type) or
+                event.get("subagent_start") or
+                "subagentstart" in str(event_type).lower()
+            )
+            is_stop = (
+                "SubagentStop" in str(event_type) or
+                event.get("subagent_stop") or
+                "subagentstop" in str(event_type).lower()
+            )
+            if is_start:
                 subagent_diagnostics["spawned"] = True
-            if "SubagentStop" in str(event_type) or event.get("subagent_stop") or "subagentstop" in str(event_type).lower():
+            if is_stop:
                 subagent_diagnostics["terminated_on_time"] = True
 
             tool_uses = _extract_tool_uses(event)

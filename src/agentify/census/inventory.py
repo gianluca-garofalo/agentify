@@ -574,12 +574,22 @@ def enumerate_plugin_lsps(settings: dict) -> list[dict]:
             try:
                 with open(lsp_file, encoding="utf-8") as f:
                     data = json.load(f)
-                lsps.append({"plugin": plugin_key, "source": "plugin", "config": data, "type": "lsp"})
+                lsps.append({
+                    "plugin": plugin_key,
+                    "source": "plugin",
+                    "config": data,
+                    "type": "lsp"
+                })
             except (json.JSONDecodeError, OSError):
                 pass
         manifest = _read_plugin_manifest(loc)
         if "lspServers" in manifest:
-            lsps.append({"plugin": plugin_key, "source": "plugin", "config": manifest["lspServers"], "type": "lsp"})
+            lsps.append({
+                "plugin": plugin_key,
+                "source": "plugin",
+                "config": manifest["lspServers"],
+                "type": "lsp"
+            })
     return lsps
 
 
@@ -592,13 +602,23 @@ def enumerate_plugin_monitors(settings: dict) -> list[dict]:
             try:
                 with open(mon_file, encoding="utf-8") as f:
                     data = json.load(f)
-                monitors.append({"plugin": plugin_key, "source": "plugin", "config": data, "type": "monitor"})
+                monitors.append({
+                    "plugin": plugin_key,
+                    "source": "plugin",
+                    "config": data,
+                    "type": "monitor"
+                })
             except (json.JSONDecodeError, OSError):
                 pass
         manifest = _read_plugin_manifest(loc)
         if "experimental" in manifest and isinstance(manifest["experimental"], dict):
             if "monitors" in manifest["experimental"]:
-                monitors.append({"plugin": plugin_key, "source": "plugin", "config": manifest["experimental"]["monitors"], "type": "monitor"})
+                monitors.append({
+                    "plugin": plugin_key,
+                    "source": "plugin",
+                    "config": manifest["experimental"]["monitors"],
+                    "type": "monitor"
+                })
     return monitors
 
 
@@ -610,11 +630,21 @@ def enumerate_plugin_themes(settings: dict) -> list[dict]:
         if os.path.isdir(themes_dir):
             theme_files = sorted(os.listdir(themes_dir))
             if theme_files:
-                themes.append({"plugin": plugin_key, "source": "plugin", "files": theme_files, "type": "theme"})
+                themes.append({
+                    "plugin": plugin_key,
+                    "source": "plugin",
+                    "files": theme_files,
+                    "type": "theme"
+                })
         manifest = _read_plugin_manifest(loc)
         if "experimental" in manifest and isinstance(manifest["experimental"], dict):
             if "themes" in manifest["experimental"]:
-                themes.append({"plugin": plugin_key, "source": "plugin", "config": manifest["experimental"]["themes"], "type": "theme"})
+                themes.append({
+                    "plugin": plugin_key,
+                    "source": "plugin",
+                    "config": manifest["experimental"]["themes"],
+                    "type": "theme"
+                })
     return themes
 
 
@@ -624,5 +654,10 @@ def enumerate_plugin_user_configs(settings: dict) -> list[dict]:
     for plugin_key, loc in locations.items():
         manifest = _read_plugin_manifest(loc)
         if "userConfig" in manifest:
-            configs.append({"plugin": plugin_key, "source": "plugin", "config": manifest["userConfig"], "type": "user_config"})
+            configs.append({
+                "plugin": plugin_key,
+                "source": "plugin",
+                "config": manifest["userConfig"],
+                "type": "user_config"
+            })
     return configs

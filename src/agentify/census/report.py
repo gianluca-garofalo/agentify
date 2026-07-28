@@ -173,8 +173,8 @@ def build_census(
         )
     for h in plugin_hooks or []:
         result.hooks.append(h)
-    for l in plugin_lsps or []:
-        result.lsps.append(l)
+    for lsp in plugin_lsps or []:
+        result.lsps.append(lsp)
     for m in plugin_monitors or []:
         result.monitors.append(m)
     for t in plugin_themes or []:

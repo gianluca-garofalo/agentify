@@ -68,7 +68,10 @@ def lint_plugin(plugin_path: str) -> list[str]:
     # 5. Directory structure warning
     for sub in ("skills", "commands", "agents"):
         if os.path.isdir(os.path.join(plugin_path, ".claude-plugin", sub)):
-            errors.append(f"Directory structure error: '{sub}/' directory should be placed at the plugin root, not inside '.claude-plugin/'")
+            errors.append(
+                f"Directory structure error: '{sub}/' directory should be "
+                "placed at the plugin root, not inside '.claude-plugin/'"
+            )
 
     # 6. Ensure executable hook scripts have appropriate permissions (chmod +x)
     def check_hook_scripts(data):
@@ -82,7 +85,10 @@ def lint_plugin(plugin_path: str) -> list[str]:
                             # On Unix/macOS, check if it's executable
                             if os.name != "nt":
                                 if not os.access(full_script_path, os.X_OK):
-                                    errors.append(f"Hook script '{script_val}' is not executable (permissions should be at least chmod +x)")
+                                    errors.append(
+                                        f"Hook script '{script_val}' is not "
+                                        "executable (permissions should be at least chmod +x)"
+                                    )
 
     if isinstance(manifest, dict) and "hooks" in manifest:
         check_hook_scripts(manifest["hooks"])

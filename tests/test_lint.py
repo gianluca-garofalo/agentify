@@ -58,7 +58,8 @@ def test_lint_directory_structure_warnings():
             json.dump({"name": "test"}, f)
 
         errors = lint_plugin(d)
-        assert any("Directory structure error: 'skills/' directory should be placed at the plugin root" in e for e in errors)
+        expected_msg = "Directory structure error: 'skills/' directory should be placed at the plugin root"
+        assert any(expected_msg in e for e in errors)
 
 
 def test_lint_hook_permissions(monkeypatch):

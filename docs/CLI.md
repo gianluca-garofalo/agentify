@@ -31,6 +31,12 @@ budget, and the mode: `fits` / `priority` — `priority` means at least one skil
 ranked by the usage-decay score; per-skill `LISTING` then reads `truncated` for a demoted
 skill).
 
+When relevant Claude Code plugin components are discovered on the host machine, the status output includes additional audited sections:
+- **LSP SERVERS**: Shows any registered Language Server Protocol configurations and lists their estimated LLM startup token cost (estimated as roughly one token per four characters of serialized JSON configuration length).
+- **BACKGROUND MONITORS**: Shows registered monitors (`monitors/monitors.json` or `experimental.monitors` in `plugin.json`) and lists their estimated token cost.
+- **THEMES**: Shows themes configured inline or located under the `themes/` subfolder.
+- **USER CONFIGURATION SCHEMAS**: Lists `userConfig` declarations (which define configurations prompted during plugin setup) alongside their estimated token cost.
+
 - `--json`: machine-readable output, schema `agentify.census/1` (stable; extended, not broken,
   across releases)
 - `--team`: adds a `TEAM POLICY` section — the committable `skillOverrides` a teammate cloning
@@ -38,7 +44,15 @@ skill).
 
 ## `agentify test [SKILL…] [--new PATH] [--all] [--dry-run] [--max-runs N] [--budget-minutes N] [--scope {all,project}] [--json]`
 
-Trigger test: probe whether skills actually fire.
+Trigger test: probe whether skills actually fire (and whether specialized Subagents trigger, terminate on time, and obey tool constraints).
+
+- **Subagents Testing**: `agentify test` automatically detects specialized subagents in your plugin/project (defined under the `agents/` directory as Markdown files with YAML frontmatter containing constraints like `maxTurns` and `disallowedTools`).
+  - During a live probe run, if testing a subagent, `agentify test` triggers the subagent natively in the sandboxed project.
+  - It intercepts stream-json stdout and checks for `SubagentStart` and `SubagentStop` patterns.
+  - It evaluates and logs **Subagent Diagnostics** under `subagent_diagnostics` in the JSON/test output:
+    - `spawned`: whether the subagent started natively when triggered.
+    - `terminated_on_time`: whether the subagent terminated cleanly and respected the `maxTurns` limit.
+    - `stayed_within_constraints`: whether the subagent adhered to its `disallowedTools` configuration (reporting any disallowed tools called).
 
 - With no `SKILL…` and no `--new`, every discovered skill is tested (`--all` is accepted
   explicitly for clarity/scripting, but it is currently equivalent to the default — there is no
@@ -172,6 +186,19 @@ project/user/plugin skills, or `(model-invoked only)` for entries with no invoca
 a `fired-but-absent` skill). Commands aren't shown in the model's own startup context, so this is
 how you rediscover them.
 
+## `agentify lint [--plugin PATH]`
+
+Static plugin manifest and directory layout linter. Highly recommended to catch configuration errors before delivery or publication.
+
+It performs several structural and format checks on the target directory (defaults to current directory if not supplied):
+- **Locates Manifest**: Searches for `plugin.json` or `.claude-plugin/plugin.json` under the target directory.
+- **Validates JSON & Types**: Ensures valid JSON syntax and type correctness on standard fields (`name`, `version`, and `description` must be strings).
+- **Checks Relative Paths**: Scans all values in `plugin.json` and `hooks.json` to verify that any relative path starts with `./` and exists on disk.
+- **Directory Structure Nesting**: Detects and warns about incorrect nesting (e.g. placing `skills/`, `commands/`, or `agents/` folders incorrectly inside `.claude-plugin/` rather than at the plugin root).
+- **Executable Script Permissions**: Inspects Unix/macOS file permissions on any referenced executable hook script (such as `./hooks/my-script.sh`) to ensure they are set to executable (`chmod +x`), preventing startup failure.
+
+If any lint errors or structural warnings are found, it outputs the details and exits with exit code **3** (or prints `Plugin is clean` and exits with `0` on success).
+
 ## `agentify enable [--local] [--project] [--user]`
 
 Install the SessionStart pulse hook.
@@ -213,3 +240,4 @@ outside its own snapshot cache.
 | 0 | Success |
 | 1 | Operational error — currently enforced for `suggest` (`claude` missing or failing) |
 | 2 | Gate failure (`memory lint` found rot; the separate `plans/measurements/check_docs.py` script uses this for a stale/uncited number in docs) |
+| 3 | Plugin lint failure (`agentify lint` found manifest validation, directory nesting, relative path existence, or hook execution permission errors) |

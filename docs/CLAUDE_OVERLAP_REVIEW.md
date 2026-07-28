@@ -4,7 +4,7 @@ This review analyzes **agentify**'s architecture and features against the standa
 The purpose of this review is to identify:
 1. **Redundant features** (where Claude Code now natively provides the capability).
 2. **Opportunities for new features** (where agentify can extend its testing, validation, and optimization capabilities to Claude Code's first-class plugin primitives).
-3. **Actionable Roadmap** for subsequent implementation to make agentify a next-generation testing and diagnostic framework for Claude Code plugins.
+3. **Actionable Implementation Principles & Roadmap** to make agentify a next-generation testing and diagnostic framework for Claude Code plugins.
 
 ---
 
@@ -29,7 +29,35 @@ With the release and stabilization of Claude Code's first-class **Plugin and Mar
 
 ---
 
-## 2. New Feature & Integration Opportunities
+## 2. Core Architectural & Implementation Principles
+
+To ensure extreme reliability and alignment with the codebase standards, any subsequent feature development must follow these strict engineering methodologies:
+
+### A. Maximum Native Reuse Policy
+Whenever there is an overlap in functionality between `agentify` and native `claude` CLI commands, **agentify must delegate directly to the native Claude Code toolchain** instead of reimplementing custom parsing/execution logic.
+* **Manifest Validation**: Instead of maintaining a custom JSON validator for `plugin.json`, agentify must run `claude plugin validate --strict` via subprocess and parse its structured warnings and errors.
+* **Subagent & Tool Invocation**: Rather than mocking subagent spawning, agentify must instruct the native `claude` executable to trigger the subagent natively inside the temporary test sandbox.
+* **Diagnostic Verification**: Use `claude --debug` and native diagnostics output to assert correctness.
+
+### B. Test-Driven Design (TDD)
+No code modifications may be shipped without first declaring and writing verification tests.
+1. Define clear, deterministic test cases inside `tests/` before writing any implementation code.
+2. Ensure that code changes are directly verified by running the tests.
+3. Validate that test failures correctly catch incorrect implementations (avoid false-positive greens).
+
+### C. Independent Agent Review and Consensus Gates
+To ensure rigorous validation of implementation steps, the workflow must leverage independent reviewers or secondary LLM reviewer prompts (using the model in a distinct, separate turn or secondary subprocess) to verify work.
+* Prior to resolving a major roadmap step, the main agent must formulate a review request presenting the code diff, the test results, and compliance checks.
+* A separate consensus gate (such as an automated linter, structured code-reviewer tool check, or model-based verification agent) must review the proposed changes and output a `#Correct#` consensus rating before the step is marked complete.
+
+### D. Master-Plan & Ledger-Evidence Tracking
+All decisions, changes, test runs, and verification steps must be logged in a dedicated markdown ledger (e.g., `plans/measurements/results.json` and execution markdown notes) to serve as durable, audit-proof evidence of correctness.
+* Keep a structured ledger tracking all executed tests, coverage numbers, and validated features.
+* The ledger serves as a single source of truth for the project's health and readiness.
+
+---
+
+## 3. New Feature & Integration Opportunities
 
 The addition of subagents, hooks, MCP servers, Language Server Protocol (LSP) servers, and background monitors to Claude Code plugins creates a major opportunity for `agentify` to become the **comprehensive test suite (the "pytest" of Claude Code Plugins)**.
 
@@ -58,7 +86,7 @@ Plugins can declare event hooks (`hooks.json`) and background monitors (`monitor
 
 ---
 
-## 3. Actionable Implementation Roadmap
+## 4. Actionable Implementation Roadmap
 
 Below is a phased, incremental plan to evolve agentify into the premier diagnostic and testing toolkit for Claude Code plugins.
 

@@ -389,3 +389,38 @@ def test_live_probe_cache_reused(monkeypatch, tmp_path):
     # hit now -- so only the control probe invokes the binary.
     second_invocations = (tmp_path / "mark2.txt").read_text().count("invoked")
     assert second_invocations == 1
+
+
+def test_run_trigger_test_with_subagent(monkeypatch, tmp_path):
+    def mock_run_probe(prompt, *, is_subagent=False, disallowed_tools=None, max_turns=None, **kwargs):
+        return {
+            "fired": True,
+            "skills": ["my-agent"],
+            "subagent_diagnostics": {
+                "spawned": True,
+                "terminated_on_time": True,
+                "stayed_within_constraints": True,
+                "disallowed_tools_called": []
+            }
+        }
+    monkeypatch.setattr("agentify.trigger.run_probe", mock_run_probe)
+
+    # Let's create an agent markdown file with frontmatter (maxTurns and disallowedTools)
+    agent_path = tmp_path / "AGENT.md"
+    agent_path.write_text("---\nname: my-agent\ndisallowedTools:\n  - bash\nmaxTurns: 5\n---\n")
+
+    result = run_trigger_test(
+        skills=[{"name": "my-agent", "type": "agent", "path": str(agent_path)}],
+        attributions={},
+        usage={},
+        sessions=[],
+        dry_run=False,
+        project_dir=str(tmp_path),
+        cache_dir=str(tmp_path / "cache"),
+    )
+
+    assert "my-agent" in result["subagent_diagnostics"]
+    diagnostics = result["subagent_diagnostics"]["my-agent"]
+    assert diagnostics["spawned"] is True
+    assert diagnostics["terminated_on_time"] is True
+    assert diagnostics["stayed_within_constraints"] is True

@@ -204,3 +204,95 @@ def test_run_probe_marks_invocation(monkeypatch, tmp_path):
     monkeypatch.delenv("FAKE_CLAUDE_FIRE", raising=False)
     run_probe("hi", claude_bin=FAKE_CLAUDE)
     assert mark.exists()
+
+
+def test_create_sandbox_seeds_mock_user_config():
+    mock_config = {
+        "API_KEY": "secret-token",
+        "pluginConfigs": {
+            "test-plugin": {
+                "TIMEOUT": 30
+            }
+        }
+    }
+    sandbox = create_sandbox(mock_user_config=mock_config)
+    try:
+        import json
+        # check settings.json in config_dir
+        with open(os.path.join(sandbox["config_dir"], "settings.json"), encoding="utf-8") as f:
+            data = json.load(f)
+        assert data["API_KEY"] == "secret-token"
+
+        # check settings.json in scratch_dir/.claude/settings.json
+        with open(os.path.join(sandbox["scratch_dir"], ".claude", "settings.json"), encoding="utf-8") as f:
+            data_project = json.load(f)
+        assert data_project["pluginConfigs"]["test-plugin"]["TIMEOUT"] == 30
+
+        # check mock credentials
+        with open(os.path.join(sandbox["config_dir"], ".credentials.json"), encoding="utf-8") as f:
+            creds = json.load(f)
+        assert creds["API_KEY"] == "secret-token"
+    finally:
+        cleanup_sandbox(sandbox)
+
+
+def test_run_probe_injects_env_vars(monkeypatch):
+    import agentify.sandbox as sandbox_mod
+
+    original_popen = sandbox_mod.subprocess.Popen
+    captured_env = {}
+
+    def spy_popen(cmd, *args, **kwargs):
+        captured_env.update(kwargs.get("env", {}))
+        return original_popen(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(sandbox_mod.subprocess, "Popen", spy_popen)
+    monkeypatch.delenv("FAKE_CLAUDE_FIRE", raising=False)
+
+    mock_config = {
+        "API_KEY": "secret-token",
+        "pluginConfigs": {
+            "test-plugin": {
+                "TIMEOUT": 30
+            }
+        }
+    }
+
+    run_probe("hi", claude_bin=FAKE_CLAUDE, mock_user_config=mock_config)
+    assert captured_env.get("CLAUDE_PLUGIN_OPTION_API_KEY") == "secret-token"
+    assert captured_env.get("CLAUDE_PLUGIN_OPTION_TIMEOUT") == "30"
+    assert captured_env.get("CLAUDE_PLUGIN_OPTION_TEST_PLUGIN_TIMEOUT") == "30"
+
+
+def test_run_probe_subagent_diagnostics_parsing(monkeypatch):
+    import agentify.sandbox as sandbox_mod
+    import json
+
+    class MockPopen:
+        def __init__(self, *args, **kwargs):
+            events = [
+                {"type": "SubagentStart"},
+                {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "DisallowedTool"}]}},
+                {"type": "SubagentStop"}
+            ]
+            self.stdout = [json.dumps(e) + "\n" for e in events]
+            self.stderr = []
+        def kill(self):
+            pass
+        def wait(self, timeout=None):
+            pass
+
+    monkeypatch.setattr(sandbox_mod.subprocess, "Popen", MockPopen)
+
+    result = sandbox_mod.run_probe(
+        "run subagent",
+        claude_bin="claude",
+        is_subagent=True,
+        disallowed_tools=["DisallowedTool"]
+    )
+
+    diagnostics = result.get("subagent_diagnostics", {})
+    assert diagnostics["spawned"] is True
+    assert diagnostics["terminated_on_time"] is True
+    assert diagnostics["stayed_within_constraints"] is False
+    assert "DisallowedTool" in diagnostics["disallowed_tools_called"]

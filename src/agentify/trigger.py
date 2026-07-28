@@ -154,6 +154,8 @@ def _skill_as_probe_target(skill: dict) -> dict:
         "name": skill["name"],
         "description": skill.get("description", ""),
         "body": skill.get("body", skill.get("description", "")),
+        "type": skill.get("type", "skill"),
+        "path": skill.get("path"),
     }
 
 
@@ -163,6 +165,8 @@ def _build_probe(
     project_dir: str,
     organic_openers: dict[str, list[str]] | None,
 ) -> dict:
+    if skill.get("type") == "agent":
+        return {"prompt": f"@{name} hello", "tier": 1}
     vocabulary = load_vocabulary(project_dir, name)
     openers = (organic_openers or {}).get(name)
     return build_probe_prompt(
@@ -253,6 +257,7 @@ def run_trigger_test(
     collision_matrix: dict[str, list[str]] = {}
     cohort_fires: dict[str, int] = {}
     probe_tiers: dict[str, int] = {}
+    subagent_diagnostics_map: dict[str, dict] = {}
 
     for skill in ordered_pool:
         name = skill["name"]
@@ -270,17 +275,35 @@ def run_trigger_test(
         if cached is not None:
             probe_result = cached
         else:
+            is_subagent = skill.get("type") == "agent"
+            disallowed_tools = []
+            max_turns = None
+            if is_subagent and skill.get("path"):
+                import os
+                if os.path.isfile(skill["path"]):
+                    try:
+                        import frontmatter
+                        post = frontmatter.load(skill["path"])
+                        disallowed_tools = post.get("disallowedTools", []) or []
+                        max_turns = post.get("maxTurns")
+                    except Exception:
+                        pass
             probe_result = run_probe(
                 prompt,
                 claude_bin=claude_bin,
                 skill_usage=usage,
                 project_skills=cohort_targets,
+                is_subagent=is_subagent,
+                disallowed_tools=disallowed_tools,
+                max_turns=max_turns,
             )
             write_cache(cache_dir, key, probe_result)
 
         fired_skills = probe_result.get("skills", [])
         collision_matrix[name] = fired_skills
         cohort_fires[name] = 1 if name in fired_skills else 0
+        if skill.get("type") == "agent":
+            subagent_diagnostics_map[name] = probe_result.get("subagent_diagnostics", {})
 
     zero_in_cohort = [s for s in ordered_pool if cohort_fires.get(s["name"]) == 0]
     solo_results = {}
@@ -329,6 +352,7 @@ def run_trigger_test(
         "solo_fires": solo_results,
         "diagnoses": diagnoses,
         "probe_tiers": probe_tiers,
+        "subagent_diagnostics": subagent_diagnostics_map,
         "passive_answered": [s["name"] for s in passive_answered],
         "state_skipped": [s["name"] for s in state_skipped],
         "dropped": dropped,

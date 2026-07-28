@@ -14,6 +14,14 @@ from agentify.models import (
 )
 
 
+import json
+
+def _estimate_tokens(data) -> int:
+    # 1 token is roughly 4 characters
+    char_len = len(json.dumps(data))
+    return max(1, char_len // 4)
+
+
 def build_census(
     project_dir: str,
     corpus_root: str | None = None,
@@ -32,6 +40,10 @@ def build_census(
     user_commands: list | None = None,
     plugin_commands: list | None = None,
     plugin_hooks: list | None = None,
+    plugin_lsps: list | None = None,
+    plugin_monitors: list | None = None,
+    plugin_themes: list | None = None,
+    plugin_user_configs: list | None = None,
     budget: dict | None = None,
     warnings: list | None = None,
     exclude_cwd: str | None = None,
@@ -161,6 +173,14 @@ def build_census(
         )
     for h in plugin_hooks or []:
         result.hooks.append(h)
+    for lsp in plugin_lsps or []:
+        result.lsps.append(lsp)
+    for m in plugin_monitors or []:
+        result.monitors.append(m)
+    for t in plugin_themes or []:
+        result.themes.append(t)
+    for uc in plugin_user_configs or []:
+        result.user_configs.append(uc)
 
     all_warnings = list(warnings or [])
     if fired_but_absent:
@@ -229,6 +249,40 @@ def render_status_text(census: CensusResult, *, team: bool = False) -> str:
         for h in census.hooks:
             lines.append(
                 f"  {h.get('plugin', '?')}: {h.get('description', h.get('event', '?'))}"
+            )
+    if census.lsps:
+        lines.append("")
+        lines.append("LSP SERVERS:")
+        for item in census.lsps:
+            tokens = _estimate_tokens(item.get("config"))
+            lines.append(
+                f"  {item.get('plugin', '?')}: inline lspServers/config ({tokens} tokens est.)"
+            )
+    if census.monitors:
+        lines.append("")
+        lines.append("BACKGROUND MONITORS:")
+        for item in census.monitors:
+            tokens = _estimate_tokens(item.get("config"))
+            lines.append(
+                f"  {item.get('plugin', '?')}: inline experimental.monitors/config ({tokens} tokens est.)"
+            )
+    if census.themes:
+        lines.append("")
+        lines.append("THEMES:")
+        for item in census.themes:
+            if "files" in item:
+                files_str = ", ".join(item["files"])
+                lines.append(f"  {item.get('plugin', '?')}: themes/ ({files_str})")
+            else:
+                tokens = _estimate_tokens(item.get("config"))
+                lines.append(f"  {item.get('plugin', '?')}: inline experimental.themes ({tokens} tokens est.)")
+    if census.user_configs:
+        lines.append("")
+        lines.append("USER CONFIGURATION SCHEMAS:")
+        for item in census.user_configs:
+            tokens = _estimate_tokens(item.get("config"))
+            lines.append(
+                f"  {item.get('plugin', '?')}: userConfig ({tokens} tokens est.)"
             )
     if census.warnings:
         lines.append("")

@@ -45,6 +45,10 @@ class CensusResult(BaseModel):
     agents: list[SkillInfo] = []
     commands: list[dict] = []
     hooks: list[dict] = []
+    lsps: list[dict] = []
+    monitors: list[dict] = []
+    themes: list[dict] = []
+    user_configs: list[dict] = []
     native: NativeInventory = NativeInventory()
     listing_budget: ListingBudget = ListingBudget()
     warnings: list[str] = []

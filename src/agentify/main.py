@@ -20,6 +20,10 @@ from agentify.census.inventory import (
     enumerate_user_commands,
     enumerate_user_skills,
     read_settings_precedence,
+    enumerate_plugin_lsps,
+    enumerate_plugin_monitors,
+    enumerate_plugin_themes,
+    enumerate_plugin_user_configs,
 )
 from agentify.census.report import build_census, render_list, render_status_text, status_json
 from agentify.census.usage import load_skill_usage, merge_skill_usage
@@ -149,6 +153,10 @@ def _collect_skill_inputs(project_dir: str, corpus_root: str) -> dict:
     user_commands = enumerate_user_commands()
     plugin_commands = enumerate_plugin_commands(settings)
     plugin_hooks = enumerate_plugin_hooks(settings)
+    plugin_lsps = enumerate_plugin_lsps(settings)
+    plugin_monitors = enumerate_plugin_monitors(settings)
+    plugin_themes = enumerate_plugin_themes(settings)
+    plugin_user_configs = enumerate_plugin_user_configs(settings)
     overrides = enumerate_skill_overrides(settings)
     coverage = get_coverage_window(corpus_root, exclude)
     attributions = collect_attributions(corpus_root, exclude)
@@ -182,6 +190,10 @@ def _collect_skill_inputs(project_dir: str, corpus_root: str) -> dict:
         "user_commands": user_commands,
         "plugin_commands": plugin_commands,
         "plugin_hooks": plugin_hooks,
+        "plugin_lsps": plugin_lsps,
+        "plugin_monitors": plugin_monitors,
+        "plugin_themes": plugin_themes,
+        "plugin_user_configs": plugin_user_configs,
         "overrides": overrides,
         "coverage": coverage,
         "attributions": attributions,
@@ -214,6 +226,10 @@ def _build_census(project_dir: str, corpus_root: str):
         user_commands=inputs["user_commands"],
         plugin_commands=inputs["plugin_commands"],
         plugin_hooks=inputs["plugin_hooks"],
+        plugin_lsps=inputs["plugin_lsps"],
+        plugin_monitors=inputs["plugin_monitors"],
+        plugin_themes=inputs["plugin_themes"],
+        plugin_user_configs=inputs["plugin_user_configs"],
         budget=inputs["budget"],
         warnings=warnings,
         exclude_cwd=dev_session_exclude_cwd(project_dir),
@@ -296,8 +312,11 @@ def cmd_test(args) -> None:
     )
     inputs = _collect_skill_inputs(project_dir, corpus_root)
     all_skills = inputs["all_skills"]
+    all_agents = inputs["project_agents"] + inputs["user_agents"] + inputs["plugin_agents"]
+
     if getattr(args, "scope", "all") == "project":
         all_skills = [s for s in all_skills if s.get("source") == "project"]
+        all_agents = [a for a in all_agents if a.get("source") == "project"]
 
     from agentify.memory.vocab import mine_vocabulary
 
@@ -310,10 +329,11 @@ def cmd_test(args) -> None:
         new_target = load_new_skill_target(new_arg)
         requested.add(new_target["name"] if new_target else new_arg)
 
+    all_targets = all_skills + all_agents
     if getattr(args, "all", False) or not requested:
-        targets = list(all_skills)
+        targets = list(all_targets)
     else:
-        targets = [s for s in all_skills if s["name"] in requested]
+        targets = [s for s in all_targets if s["name"] in requested]
         known = {s["name"] for s in targets}
         if new_target and new_target["name"] not in known:
             targets.append(new_target)
@@ -472,6 +492,17 @@ def cmd_memory(args) -> None:
         print(f"Memory: {len(entries)} entries")
 
 
+def cmd_lint(args) -> None:
+    plugin_path = getattr(args, "plugin", None) or getattr(args, "project_dir", None) or os.getcwd()
+    from agentify.plugin_lint import lint_plugin
+    errors = lint_plugin(plugin_path)
+    if errors:
+        for e in errors:
+            print(f"  - {e}")
+        sys.exit(3)
+    print("Plugin is clean")
+
+
 def cmd_list(args) -> None:
     project_dir = getattr(args, "project_dir", None) or os.getcwd()
     corpus_root = getattr(args, "corpus", None) or os.path.expanduser(
@@ -568,6 +599,11 @@ def main() -> None:
 
     sub.add_parser("list", parents=[sub_parent], help="List commands and skills")
 
+    lint_p = sub.add_parser(
+        "lint", parents=[sub_parent], help="Lint plugin configuration and structure"
+    )
+    lint_p.add_argument("--plugin", default=None, help="Path to plugin directory to lint (default: current directory)")
+
     enable_p = sub.add_parser(
         "enable", parents=[sub_parent], help="Enable the session-start pulse (default scope: local, uncommitted)"
     )
@@ -605,6 +641,7 @@ def main() -> None:
         "disable": cmd_disable,
         "pulse": cmd_pulse,
         "fix": cmd_fix,
+        "lint": cmd_lint,
     }
     dispatch[args.command](args)
 

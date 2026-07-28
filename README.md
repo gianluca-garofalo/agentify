@@ -18,7 +18,7 @@ graph LR
     F --> A
 ```
 
-`Read`/`Suggest`/`Test`/`Fix`/`Watch` are commands you run today (`agentify suggest`,
+`Lint`/`Read`/`Suggest`/`Test`/`Fix`/`Watch` are commands you run today (`agentify lint`, `agentify suggest`,
 `agentify test`, `agentify fix`, `agentify pulse`). `Fix` performs `Deliver` itself — it only
 writes a skill to disk on a clean fire; see below.
 
@@ -42,6 +42,22 @@ work, untested.
   `skillOverrides` and records the suggestion in `.agentify/memory/suppressions/`.
 
 Nothing is ever offered — or silently believed to work — untested.
+
+## Comprehensive Plugin Linter
+
+Prevent loading and execution failures before you publish or install your plugins. Running `agentify lint` performs a static structural audit of your Claude Code plugin directory:
+
+- **Manifest Integrity**: Validates `plugin.json` structure, checks type matches on standard fields (like `name`, `version`, and `description`), and parses all configurations.
+- **Path Correction**: Verifies that all relative path strings referenced in your manifest or `hooks.json` start with `./` and exist on disk.
+- **Directory Layout Auditing**: Detects incorrect nesting warnings (e.g., placing `skills/`, `commands/`, or `agents/` directories inside `.claude-plugin/` by mistake).
+- **Executable Permission Gates**: Ensures any referenced executable hook scripts have executable permissions (at least `chmod +x` on Unix/macOS), catching permission-denied errors on startup.
+
+## Specialized Subagents & Plugin Census
+
+Claude Code supports powerful plugin configurations beyond standard skills. agentify is fully equipped to parse, audit, and test these newer, advanced primitives:
+
+- **Subagent Trigger & Constraint Testing**: Just like skills can remain silently inert, custom Subagents (defined in your `agents/` folder as Markdown with frontmatter containing `model`, `effort`, `maxTurns`, and `disallowedTools`) can have failing prompts or constraint violations. When you run `agentify test`, it automatically probes custom Subagents natively in the test sandbox, parses live `stream-json` events for `SubagentStart` and `SubagentStop` patterns, and validates subagent diagnostics (Spawning correctness, Termination turn-limit checks, and disallowed tool constraints).
+- **Comprehensive Plugin Census & Token Budgeting**: `agentify status` and `agentify list` act as a complete plugin audit, inspecting Language Server Protocol servers (`.lsp.json` or `lspServers` in `plugin.json`), Background Monitors (`monitors/monitors.json` or `experimental.monitors` in `plugin.json`), Themes (`themes/` or `experimental.themes` in `plugin.json`), and User Configurations (`userConfig` schema blocks) and estimating their startup token cost (derived from character counts).
 
 ## Commands vs skills
 

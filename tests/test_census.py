@@ -501,3 +501,31 @@ def test_enumeration_no_duplicates():
     skills = enumerate_project_skills(FIXTURES)
     names = [s["name"] for s in skills]
     assert len(names) == len(set(names))
+
+
+def test_census_new_components():
+    lsps = [{"plugin": "my-plugin", "config": {"server": "lsp-server"}, "type": "lsp"}]
+    monitors = [{"plugin": "my-plugin", "config": {"cmd": "tail -f"}, "type": "monitor"}]
+    themes = [{"plugin": "my-plugin", "files": ["dark.json"], "type": "theme"}]
+    user_configs = [{"plugin": "my-plugin", "config": {"API_KEY": "string"}, "type": "user_config"}]
+
+    census = build_census(
+        project_dir="/tmp",
+        plugin_lsps=lsps,
+        plugin_monitors=monitors,
+        plugin_themes=themes,
+        plugin_user_configs=user_configs,
+    )
+
+    assert census.lsps == lsps
+    assert census.monitors == monitors
+    assert census.themes == themes
+    assert census.user_configs == user_configs
+
+    # Assert rendering output has LSP, Monitor, Theme, and userConfig section
+    text = render_status_text(census)
+    assert "LSP SERVERS" in text
+    assert "BACKGROUND MONITORS" in text
+    assert "THEMES" in text
+    assert "USER CONFIGURATION SCHEMAS" in text
+    assert "my-plugin" in text

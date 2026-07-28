@@ -75,6 +75,7 @@ def enumerate_project_skills(project_dir: str) -> list[dict]:
                     "path": skill_path,
                     "plugin": None,
                     "description": _read_skill_description(skill_path),
+                    "type": "skill",
                 }
             )
     return skills
@@ -95,6 +96,7 @@ def enumerate_user_skills() -> list[dict]:
                     "path": skill_path,
                     "plugin": None,
                     "description": _read_skill_description(skill_path),
+                    "type": "skill",
                 }
             )
     return skills
@@ -139,6 +141,7 @@ def _scan_plugin_location(loc: str, plugin_key: str, skills: list):
                         "path": spath,
                         "plugin": plugin_key,
                         "description": _read_skill_description(spath),
+                        "type": "skill",
                     }
                 )
     plugin_dir_layout = os.path.join(loc, "plugins")
@@ -156,6 +159,7 @@ def _scan_plugin_location(loc: str, plugin_key: str, skills: list):
                                 "path": spath,
                                 "plugin": plugin_key,
                                 "description": _read_skill_description(spath),
+                                "type": "skill",
                             }
                         )
 
@@ -193,6 +197,7 @@ def enumerate_plugin_agents(settings: dict) -> list[dict]:
                             "source": "plugin",
                             "path": apath,
                             "plugin": plugin_key,
+                            "type": "agent",
                         }
                     )
         plugin_dir_layout = os.path.join(loc, "plugins")
@@ -209,6 +214,7 @@ def enumerate_plugin_agents(settings: dict) -> list[dict]:
                                     "source": "plugin",
                                     "path": apath,
                                     "plugin": plugin_key,
+                                    "type": "agent",
                                 }
                             )
     return agents
@@ -254,6 +260,7 @@ def _scan_plugin_hooks(loc: str, plugin_key: str, hooks: list):
                     "plugin": plugin_key,
                     "event": h.get("event", ""),
                     "description": h.get("description", ""),
+                    "type": "hook",
                 }
             )
 
@@ -272,6 +279,7 @@ def enumerate_project_agents(project_dir: str) -> list[dict]:
                     "source": "project",
                     "path": path,
                     "plugin": None,
+                    "type": "agent",
                 }
             )
     return agents
@@ -291,6 +299,7 @@ def enumerate_user_agents() -> list[dict]:
                     "source": "user",
                     "path": path,
                     "plugin": None,
+                    "type": "agent",
                 }
             )
     return agents
@@ -310,6 +319,7 @@ def enumerate_project_commands(project_dir: str) -> list[dict]:
                     "source": "project",
                     "path": path,
                     "plugin": None,
+                    "type": "command",
                 }
             )
     return commands
@@ -329,6 +339,7 @@ def enumerate_user_commands() -> list[dict]:
                     "source": "user",
                     "path": path,
                     "plugin": None,
+                    "type": "command",
                 }
             )
     return commands
@@ -367,6 +378,7 @@ def enumerate_plugin_commands(settings: dict) -> list[dict]:
                             "source": "plugin",
                             "path": cpath,
                             "plugin": plugin_key,
+                            "type": "command",
                         }
                     )
         plugin_dir_layout = os.path.join(loc, "plugins")
@@ -383,6 +395,7 @@ def enumerate_plugin_commands(settings: dict) -> list[dict]:
                                     "source": "plugin",
                                     "path": cpath,
                                     "plugin": plugin_key,
+                                    "type": "command",
                                 }
                             )
     return commands
@@ -513,3 +526,103 @@ def compute_listing_budget_rank(
         "mode": mode,
         "demoted": demoted,
     }
+
+
+def _get_enabled_plugin_locations(settings: dict) -> dict[str, str]:
+    plugins = get_enabled_plugins(settings)
+    if not plugins:
+        return {}
+    marketplace = os.path.expanduser("~/.claude/plugins/known_marketplaces.json")
+    install_locations = {}
+    if os.path.exists(marketplace):
+        try:
+            with open(marketplace, encoding="utf-8") as f:
+                data = json.load(f)
+        except (json.JSONDecodeError, OSError):
+            data = {}
+        for plugin_name, info in data.items():
+            loc = info.get("installLocation", "") or ""
+            if loc:
+                install_locations[plugin_name] = loc
+    locations = {}
+    for plugin_key in plugins:
+        name = plugin_key.split("@")[0] if "@" in plugin_key else plugin_key
+        loc = install_locations.get(plugin_key, install_locations.get(name, ""))
+        if loc:
+            locations[plugin_key] = loc
+    return locations
+
+
+def _read_plugin_manifest(loc: str) -> dict:
+    for manifest_name in ("plugin.json", os.path.join(".claude-plugin", "plugin.json")):
+        path = os.path.join(loc, manifest_name)
+        if os.path.isfile(path):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    return json.load(f) or {}
+            except (json.JSONDecodeError, OSError):
+                pass
+    return {}
+
+
+def enumerate_plugin_lsps(settings: dict) -> list[dict]:
+    lsps = []
+    locations = _get_enabled_plugin_locations(settings)
+    for plugin_key, loc in locations.items():
+        lsp_file = os.path.join(loc, ".lsp.json")
+        if os.path.exists(lsp_file):
+            try:
+                with open(lsp_file, encoding="utf-8") as f:
+                    data = json.load(f)
+                lsps.append({"plugin": plugin_key, "source": "plugin", "config": data, "type": "lsp"})
+            except (json.JSONDecodeError, OSError):
+                pass
+        manifest = _read_plugin_manifest(loc)
+        if "lspServers" in manifest:
+            lsps.append({"plugin": plugin_key, "source": "plugin", "config": manifest["lspServers"], "type": "lsp"})
+    return lsps
+
+
+def enumerate_plugin_monitors(settings: dict) -> list[dict]:
+    monitors = []
+    locations = _get_enabled_plugin_locations(settings)
+    for plugin_key, loc in locations.items():
+        mon_file = os.path.join(loc, "monitors", "monitors.json")
+        if os.path.exists(mon_file):
+            try:
+                with open(mon_file, encoding="utf-8") as f:
+                    data = json.load(f)
+                monitors.append({"plugin": plugin_key, "source": "plugin", "config": data, "type": "monitor"})
+            except (json.JSONDecodeError, OSError):
+                pass
+        manifest = _read_plugin_manifest(loc)
+        if "experimental" in manifest and isinstance(manifest["experimental"], dict):
+            if "monitors" in manifest["experimental"]:
+                monitors.append({"plugin": plugin_key, "source": "plugin", "config": manifest["experimental"]["monitors"], "type": "monitor"})
+    return monitors
+
+
+def enumerate_plugin_themes(settings: dict) -> list[dict]:
+    themes = []
+    locations = _get_enabled_plugin_locations(settings)
+    for plugin_key, loc in locations.items():
+        themes_dir = os.path.join(loc, "themes")
+        if os.path.isdir(themes_dir):
+            theme_files = sorted(os.listdir(themes_dir))
+            if theme_files:
+                themes.append({"plugin": plugin_key, "source": "plugin", "files": theme_files, "type": "theme"})
+        manifest = _read_plugin_manifest(loc)
+        if "experimental" in manifest and isinstance(manifest["experimental"], dict):
+            if "themes" in manifest["experimental"]:
+                themes.append({"plugin": plugin_key, "source": "plugin", "config": manifest["experimental"]["themes"], "type": "theme"})
+    return themes
+
+
+def enumerate_plugin_user_configs(settings: dict) -> list[dict]:
+    configs = []
+    locations = _get_enabled_plugin_locations(settings)
+    for plugin_key, loc in locations.items():
+        manifest = _read_plugin_manifest(loc)
+        if "userConfig" in manifest:
+            configs.append({"plugin": plugin_key, "source": "plugin", "config": manifest["userConfig"], "type": "user_config"})
+    return configs

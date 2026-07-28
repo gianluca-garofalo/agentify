@@ -30,6 +30,7 @@ def create_sandbox(
     project_skills: list[dict] | None = None,
     user_skills: list[dict] | None = None,
     plugin_config: dict | None = None,
+    mock_user_config: dict | None = None,
 ) -> dict:
     """Build one fresh probe sandbox: a CLAUDE_CONFIG_DIR and a scratch
     project directory (ARCHITECTURE decision 4 -- probes never run in the
@@ -59,6 +60,18 @@ def create_sandbox(
         with open(os.path.join(sdir, "SKILL.md"), "w", encoding="utf-8") as f:
             f.write(generate_skill_md(s["name"], s.get("description", ""), s.get("body", "")))
 
+    # Write mock_user_config to user settings in config_dir
+    if mock_user_config:
+        with open(os.path.join(config_dir, "settings.json"), "w", encoding="utf-8") as f:
+            json.dump(mock_user_config, f, indent=2)
+
+    # Write mock_user_config to project settings in scratch_dir/.claude/settings.json
+    settings_dir = os.path.join(scratch_dir, ".claude")
+    os.makedirs(settings_dir, exist_ok=True)
+    if mock_user_config:
+        with open(os.path.join(settings_dir, "settings.json"), "w", encoding="utf-8") as f:
+            json.dump(mock_user_config, f, indent=2)
+
     # (1) REQUIRED per Plan 3: CLAUDE_CONFIG_DIR overrides ~/.claude
     # including OAuth. Copy the credentials in if they exist; if they
     # don't (as in every automated test here, which uses the fake
@@ -67,6 +80,21 @@ def create_sandbox(
     if os.path.exists(credentials):
         dest = os.path.join(config_dir, ".credentials.json")
         shutil.copy2(credentials, dest)
+        os.chmod(dest, 0o600)
+
+    # Write mock_user_config to mock credentials file
+    if mock_user_config:
+        dest = os.path.join(config_dir, ".credentials.json")
+        creds = {}
+        if os.path.exists(dest):
+            try:
+                with open(dest, "r", encoding="utf-8") as f:
+                    creds = json.load(f)
+            except Exception:
+                pass
+        creds.update(mock_user_config)
+        with open(dest, "w", encoding="utf-8") as f:
+            json.dump(creds, f, indent=2)
         os.chmod(dest, 0o600)
 
     return {"config_dir": config_dir, "scratch_dir": scratch_dir}
@@ -102,6 +130,10 @@ def run_probe(
     project_skills: list[dict] | None = None,
     user_skills: list[dict] | None = None,
     plugin_config: dict | None = None,
+    mock_user_config: dict | None = None,
+    disallowed_tools: list[str] | None = None,
+    max_turns: int | None = None,
+    is_subagent: bool = False,
     timeout: float = 60.0,
 ) -> dict:
     """Run one probe: launch `claude_bin -p <prompt>` with
@@ -121,14 +153,39 @@ def run_probe(
         project_skills=project_skills,
         user_skills=user_skills,
         plugin_config=plugin_config,
+        mock_user_config=mock_user_config,
     )
     env = os.environ.copy()
     env["CLAUDE_CONFIG_DIR"] = sandbox["config_dir"]
+
+    if mock_user_config:
+        # Extract flat keys
+        for k, v in mock_user_config.items():
+            if k != "pluginConfigs" and isinstance(v, (str, int, float, bool)):
+                env[f"CLAUDE_PLUGIN_OPTION_{k.upper()}"] = str(v)
+        # Extract from pluginConfigs
+        p_configs = mock_user_config.get("pluginConfigs", {})
+        if isinstance(p_configs, dict):
+            for p_name, p_val in p_configs.items():
+                if isinstance(p_val, dict):
+                    for k, v in p_val.items():
+                        if isinstance(v, (str, int, float, bool)):
+                            env[f"CLAUDE_PLUGIN_OPTION_{k.upper()}"] = str(v)
+                            p_clean = p_name.upper().replace("-", "_")
+                            env[f"CLAUDE_PLUGIN_OPTION_{p_clean}_{k.upper()}"] = str(v)
+
     cmd = [*shlex.split(claude_bin), "-p", prompt, "--output-format", "stream-json", *PROBE_FLAGS]
 
     fired_skills: list[str] = []
     all_tools: list[str] = []
     start = time.monotonic()
+
+    subagent_diagnostics = {
+        "spawned": False,
+        "terminated_on_time": False,
+        "stayed_within_constraints": True,
+        "disallowed_tools_called": []
+    }
 
     try:
         proc = subprocess.Popen(
@@ -149,6 +206,7 @@ def run_probe(
             "wall_clock_s": time.monotonic() - start,
             "all_tools": [],
             "error": "claude not found",
+            "subagent_diagnostics": subagent_diagnostics,
         }
 
     watchdog = threading.Timer(timeout, _kill, args=(proc,))
@@ -162,12 +220,21 @@ def run_probe(
                 event = json.loads(line)
             except json.JSONDecodeError:
                 continue
+
+            event_type = event.get("type") or event.get("event") or ""
+            if "SubagentStart" in str(event_type) or event.get("subagent_start") or "subagentstart" in str(event_type).lower():
+                subagent_diagnostics["spawned"] = True
+            if "SubagentStop" in str(event_type) or event.get("subagent_stop") or "subagentstop" in str(event_type).lower():
+                subagent_diagnostics["terminated_on_time"] = True
+
             tool_uses = _extract_tool_uses(event)
-            if not tool_uses:
-                continue
             for tu in tool_uses:
                 name = tu.get("name")
                 all_tools.append(name)
+                if disallowed_tools and name in disallowed_tools:
+                    subagent_diagnostics["stayed_within_constraints"] = False
+                    subagent_diagnostics["disallowed_tools_called"].append(name)
+
                 if name == "Skill":
                     tool_input = tu.get("input") or {}
                     skill_name = (
@@ -177,7 +244,11 @@ def run_probe(
                     )
                     if skill_name:
                         fired_skills.append(skill_name)
-            break  # kill on the first tool-bearing event, whatever it is
+
+            if not is_subagent and tool_uses:
+                break
+            if is_subagent and subagent_diagnostics["terminated_on_time"]:
+                break
     finally:
         watchdog.cancel()
         _kill(proc)
@@ -194,6 +265,7 @@ def run_probe(
         "skills": fired_skills,
         "wall_clock_s": wall_clock_s,
         "all_tools": all_tools,
+        "subagent_diagnostics": subagent_diagnostics,
     }
 
 

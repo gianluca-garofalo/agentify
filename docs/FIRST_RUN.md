@@ -16,15 +16,15 @@ The console script lives in this repo's venv. Pick one:
 
 ```bash
 # Option A — full path (works immediately, no setup)
-AGENTIFY=/Users/c.istrate/brownfield-sandbox/agentify/.venv/bin/agentify
+AGENTIFY=/path/to/agentify/.venv/bin/agentify
 $AGENTIFY --help
 
 # Option B — put it on your PATH for the session
-export PATH="/Users/c.istrate/brownfield-sandbox/agentify/.venv/bin:$PATH"
+export PATH="/path/to/agentify/.venv/bin:$PATH"
 agentify --help
 
 # Option C — install it as a standalone tool (global, survives shells)
-uv tool install --editable /Users/c.istrate/brownfield-sandbox/agentify
+uv tool install --editable /path/to/agentify
 agentify --help
 ```
 

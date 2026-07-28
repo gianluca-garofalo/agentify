@@ -3,20 +3,20 @@
     "value": 2,
     "script": "n_openers.py",
     "measured_at": "2026-07-14",
-    "corpus": "/Users/c.istrate/brownfield-sandbox/agentify/plans/measurements/../../tests/fixtures/corpus"
+    "corpus": "/path/to/agentify/plans/measurements/../../tests/fixtures/corpus"
   },
   "probe_wall_clock": {
     "skipped": true,
     "reason": "measuring live wall-clock would spend a real probe run against the real claude binary; this pipeline never invokes it automatically",
     "script": "probe_wall_clock.py",
     "measured_at": "2026-07-19",
-    "corpus": "/Users/c.istrate/brownfield-sandbox/agentify/plans/measurements/../../tests/fixtures/corpus"
+    "corpus": "/path/to/agentify/plans/measurements/../../tests/fixtures/corpus"
   },
   "listing_budget": {
     "value": 19,
     "script": "listing_budget.py",
     "measured_at": "2026-07-14",
-    "corpus": "/Users/c.istrate/brownfield-sandbox/agentify/plans/measurements/../../tests/fixtures/corpus",
+    "corpus": "/path/to/agentify/plans/measurements/../../tests/fixtures/corpus",
     "breakdown": {
       "chars_used": 303,
       "budget_chars": 1536,
@@ -28,13 +28,13 @@
     "value": 1,
     "script": "fire_gap_median.py",
     "measured_at": "2026-07-19",
-    "corpus": "/Users/c.istrate/brownfield-sandbox/agentify/plans/measurements/../../tests/fixtures/corpus"
+    "corpus": "/path/to/agentify/plans/measurements/../../tests/fixtures/corpus"
   },
   "firing_modes": {
     "value": "{\"never\": 1}",
     "script": "firing_modes.py",
     "measured_at": "2026-07-19",
-    "corpus": "/Users/c.istrate/brownfield-sandbox/agentify/plans/measurements/../../tests/fixtures/corpus",
+    "corpus": "/path/to/agentify/plans/measurements/../../tests/fixtures/corpus",
     "breakdown": {
       "find-skills": "never"
     }
